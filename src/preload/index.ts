@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer } from 'electron'
 import { electronAPI } from '@electron-toolkit/preload'
 import type { AppSettings } from '../main/settings'
 import type { AppState } from '../main/state'
+import type { ChoiceAction } from '../main/choice-mode'
 import type {
   ChatDocument,
   ChatEvent,
@@ -34,9 +35,18 @@ import type {
 
 // Custom APIs for renderer
 const api = {
-  setChoiceMode: (enabled: boolean) => ipcRenderer.invoke('setChoiceMode', enabled) as Promise<void>,
-  captureChoice: (prompt: string) =>
-    ipcRenderer.invoke('captureChoice', prompt) as Promise<string | null>,
+  setChoiceMode: (enabled: boolean) =>
+    ipcRenderer.invoke('setChoiceMode', enabled) as Promise<void>,
+  captureChoice: (prompt: string, append = false) =>
+    ipcRenderer.invoke('captureChoice', prompt, append) as Promise<string | null>,
+  cancelChoice: () => ipcRenderer.invoke('cancelChoice') as Promise<void>,
+  onChoiceAction: (callback: (action: ChoiceAction) => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, action: ChoiceAction) => callback(action)
+    ipcRenderer.on('choice-action', listener)
+    return () => {
+      ipcRenderer.removeListener('choice-action', listener)
+    }
+  },
   getUpdateStatus: () =>
     ipcRenderer.invoke('getUpdateStatus') as Promise<'available' | 'downloaded' | null>,
   downloadAppUpdate: () => ipcRenderer.invoke('downloadAppUpdate'),

@@ -36,7 +36,11 @@ import { createWindow } from './main-window'
 import { initAutoUpdater } from './auto-updater'
 import { applyDockVisibility } from './settings'
 import { initializeConversations, flushConversations } from './conversations'
-import { restoreConversationModels } from './shortcuts'
+import { restoreConversationModels, revealMainWindow } from './shortcuts'
+
+// A second instance would compete for the same shortcut registrations and local settings.
+if (!app.requestSingleInstanceLock()) app.exit(0)
+app.on('second-instance', revealMainWindow)
 
 // This method will be called when Electron has finished
 // initialization and is ready to create browser windows.

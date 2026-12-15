@@ -30,6 +30,7 @@ import {
   reassertToolbarTopMost
 } from './toolbar-window'
 import { takeScreenshot } from './take-screenshot'
+import { routeChoiceAction } from './choice-mode'
 import { saveScreenshotToDisk } from './save-screenshot'
 import {
   getSolutionStream,
@@ -278,6 +279,15 @@ function restoreSoftHiddenWindow(window: BrowserWindow) {
   softHiddenBounds = null
   showToolbar()
   keepWindowInFront(window)
+}
+
+export function revealMainWindow() {
+  const win = global.mainWindow
+  if (!win || win.isDestroyed()) return
+  if (win.isMinimized()) win.restore()
+  if (isWindowSoftHidden) restoreSoftHiddenWindow(win)
+  if (!win.isVisible()) showMainWindow(win)
+  win.focus()
 }
 
 function showMainWindow(window: BrowserWindow) {
@@ -837,11 +847,13 @@ const callbacks: Record<string, () => void> = {
         return
       }
 
+      routeChoiceAction('cancelHover')
       softHideWindow(mainWindow)
       return
     }
 
     if (mainWindow.isVisible()) {
+      routeChoiceAction('cancelHover')
       stopBackgroundGuard()
       mainWindow.hide()
     } else {
@@ -851,6 +863,7 @@ const callbacks: Record<string, () => void> = {
   },
 
   takeScreenshot: async () => {
+    if (routeChoiceAction('takeScreenshot')) return
     if (pendingConversationTransitions) return
     const mainWindow = global.mainWindow
     if (!mainWindow || mainWindow.isDestroyed() || !state.inCoderPage) return
@@ -979,6 +992,7 @@ const callbacks: Record<string, () => void> = {
 
   // Append screenshot for continuous capture (if conversation exists)
   appendScreenshot: async () => {
+    if (routeChoiceAction('appendScreenshot')) return
     if (pendingConversationTransitions) return
     const mainWindow = global.mainWindow
     if (!mainWindow || mainWindow.isDestroyed() || !state.inCoderPage) return
@@ -1120,6 +1134,7 @@ const callbacks: Record<string, () => void> = {
 
   // Stop current AI solution stream
   stopSolutionStream: () => {
+    if (routeChoiceAction('stopSolutionStream')) return
     if (currentStreamContext?.kind === 'chat') {
       interruptChatStream()
     } else {
@@ -1129,9 +1144,12 @@ const callbacks: Record<string, () => void> = {
 
   ignoreOrEnableMouse: () => {
     const mainWindow = global.mainWindow
-    if (!mainWindow || mainWindow.isDestroyed() || !state.inCoderPage) return
+    if (!mainWindow || mainWindow.isDestroyed() || isWindowSoftHidden) return
+    const inChoice = routeChoiceAction('cancelHover')
+    if (!inChoice && !state.inCoderPage) return
     state.ignoreMouse = !state.ignoreMouse
     mainWindow.setIgnoreMouseEvents(state.ignoreMouse)
+    if (inChoice) return
     showToolbar()
     mainWindow.webContents.send('sync-app-state', state)
   },

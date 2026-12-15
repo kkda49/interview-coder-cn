@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useReaderShortcuts } from './useReaderShortcuts'
 import { Image, Minus, Plus } from 'lucide-react'
 import { useSettingsStore } from '@/lib/store/settings'
 import { useAppStore } from '@/lib/store/app'
@@ -9,21 +9,7 @@ import { ChoiceLauncher } from './ChoiceWindow'
 export function ReaderBar() {
   const { readerFontSize, screenshotsCollapsed, updateSetting } = useSettingsStore()
   const mode = useAppStore((state) => state.assistantMode)
-  const adjust = (delta: number) => {
-    const value = useSettingsStore.getState().readerFontSize + delta
-    updateSetting(
-      'readerFontSize',
-      Math.min(appConfig.interface.fontSizeMax, Math.max(appConfig.interface.fontSizeMin, value))
-    )
-  }
-  useEffect(() =>
-    window.api.onReaderAction((action) => {
-      if (action === 'increaseFontSize') adjust(appConfig.interface.fontSizeStep)
-      if (action === 'decreaseFontSize') adjust(-appConfig.interface.fontSizeStep)
-      if (action === 'toggleScreenshots')
-        updateSetting('screenshotsCollapsed', !useSettingsStore.getState().screenshotsCollapsed)
-    })
-  )
+  const adjust = useReaderShortcuts(true)
   return (
     <div className="reader-bar">
       {mode === 'screenshot' && <ChoiceLauncher />}

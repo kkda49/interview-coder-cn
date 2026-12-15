@@ -3,11 +3,31 @@ import { getSolutionStream } from './ai'
 import { settings } from './settings'
 import { takeScreenshot } from './take-screenshot'
 import { saveScreenshotToDisk } from './save-screenshot'
+import { state } from './state'
+
+export type ChoiceAction =
+  | 'takeScreenshot'
+  | 'appendScreenshot'
+  | 'stopSolutionStream'
+  | 'cancelHover'
+
+let activeWindow: BrowserWindow | undefined
+
+export function routeChoiceAction(action: ChoiceAction): boolean {
+  if (!activeWindow || activeWindow.isDestroyed()) return false
+  if (action === 'takeScreenshot' || action === 'appendScreenshot') {
+    if (!activeWindow.isVisible() || activeWindow.getOpacity() === 0) return true
+  }
+  activeWindow.webContents.send('choice-action', action)
+  return true
+}
 
 export function attachChoiceMode(win: BrowserWindow): void {
   let previous: Rectangle | undefined
   let request: AbortController | undefined
   let maximized = false
+  let images: string[] = []
+  let previousIgnoreMouse = false
 
   // On Windows, setResizable(true) re-adds WS_CAPTION and WS_THICKFRAME
   // to the transparent window. Block manual resizing without changing styles.
@@ -17,10 +37,18 @@ export function attachChoiceMode(win: BrowserWindow): void {
     })
   }
 
-  function restore() {
+  function cancelRequest() {
     request?.abort()
     request = undefined
+  }
+
+  function restore() {
+    cancelRequest()
+    images = []
+    activeWindow = undefined
     if (!previous || win.isDestroyed()) return
+    state.ignoreMouse = previousIgnoreMouse
+    win.setIgnoreMouseEvents(previousIgnoreMouse)
     if (process.platform !== 'win32') win.setResizable(true)
     win.setBounds(previous)
     if (maximized) win.maximize()
@@ -31,6 +59,8 @@ export function attachChoiceMode(win: BrowserWindow): void {
     if (event.sender !== win.webContents) return
     if (!enabled) return restore()
     if (previous) return
+    activeWindow = win
+    previousIgnoreMouse = state.ignoreMouse
     maximized = win.isMaximized()
     previous = win.getNormalBounds()
     if (maximized) win.unmaximize()
@@ -46,7 +76,11 @@ export function attachChoiceMode(win: BrowserWindow): void {
     if (process.platform !== 'win32') win.setResizable(false)
   })
 
-  ipcMain.handle('captureChoice', async (event, prompt: string) => {
+  ipcMain.handle('cancelChoice', (event) => {
+    if (event.sender === win.webContents) cancelRequest()
+  })
+
+  ipcMain.handle('captureChoice', async (event, prompt: string, append: boolean) => {
     if (
       event.sender !== win.webContents ||
       !previous ||
@@ -64,14 +98,15 @@ export function attachChoiceMode(win: BrowserWindow): void {
       const image = await takeScreenshot(screen.getDisplayMatching(win.getBounds()))
       if (!image || current.signal.aborted) return null
       void saveScreenshotToDisk(image)
-      // A single independent turn, without changing the active conversation or scene.
+      // Only explicitly appended screenshots share context. Leave the main conversation alone.
+      images = append ? [...images, image] : [image]
       const stream = getSolutionStream(
         [
           {
             role: 'user',
             content: [
               { type: 'text', text: '请选择正确选项。' },
-              { type: 'image', image }
+              ...images.map((image) => ({ type: 'image' as const, image }))
             ]
           }
         ],
@@ -92,8 +127,10 @@ export function attachChoiceMode(win: BrowserWindow): void {
 
   win.webContents.on('did-start-loading', restore)
   win.on('closed', () => {
-    request?.abort()
+    activeWindow = undefined
+    cancelRequest()
     ipcMain.removeHandler('setChoiceMode')
+    ipcMain.removeHandler('cancelChoice')
     ipcMain.removeHandler('captureChoice')
   })
 }

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { Minimize2 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -7,6 +7,7 @@ import { useSolutionStore } from '@/lib/store/solution'
 import { useChatStore } from '@/lib/store/chat'
 import { useTranscriptionStore } from '@/lib/store/transcription'
 import { parseChoice } from '@/lib/choice'
+import { useReaderShortcuts } from './useReaderShortcuts'
 
 export function ChoiceLauncher() {
   const navigate = useNavigate()
@@ -49,12 +50,53 @@ export function ChoiceWindow() {
   const [label, setLabel] = useState('?')
   const [armed, setArmed] = useState(false)
   const timer = useRef<number | undefined>(undefined)
-  const pending = useRef(false)
+  const pending = useRef<symbol | null>(null)
+  const [loading, setLoading] = useState(false)
   const ready = useRef(false)
+  useReaderShortcuts(false)
+
+  const cancelHover = useCallback(() => {
+    window.clearTimeout(timer.current)
+    setArmed(false)
+  }, [])
+
+  const capture = useCallback(
+    async (append: boolean) => {
+      cancelHover()
+      if (pending.current) return
+      const id = Symbol()
+      pending.current = id
+      setLoading(true)
+      try {
+        const result = await window.api.captureChoice(CHOICE_PROMPT, append)
+        if (pending.current === id) setLabel(result === null ? '!' : parseChoice(result))
+      } catch {
+        if (pending.current === id) setLabel('!')
+      } finally {
+        if (pending.current === id) {
+          pending.current = null
+          setLoading(false)
+        }
+      }
+    },
+    [cancelHover]
+  )
 
   useEffect(() => {
     // Ignore mouseenter synthesized by Chromium when the window shrinks under the pointer.
     let disposed = false
+    const unsubscribe = window.api.onChoiceAction((action) => {
+      if (action === 'takeScreenshot' || action === 'appendScreenshot') {
+        void capture(action === 'appendScreenshot')
+        return
+      }
+      cancelHover()
+      if (action === 'stopSolutionStream' && pending.current) {
+        pending.current = null
+        setLoading(false)
+        void window.api.cancelChoice()
+      }
+    })
     void window.api.setChoiceMode(true).then(() => {
       requestAnimationFrame(() =>
         requestAnimationFrame(() => {
@@ -69,33 +111,18 @@ export function ChoiceWindow() {
     return () => {
       disposed = true
       ready.current = false
+      pending.current = null
+      unsubscribe()
       window.removeEventListener('keydown', onKey)
       window.clearTimeout(timer.current)
       void window.api.setChoiceMode(false)
     }
-  }, [navigate])
-
-  function cancelHover() {
-    window.clearTimeout(timer.current)
-    setArmed(false)
-  }
+  }, [navigate, capture, cancelHover])
 
   function startHover() {
     if (!ready.current || pending.current) return
     setArmed(true)
-    timer.current = window.setTimeout(async () => {
-      pending.current = true
-      setArmed(false)
-      setLabel('…')
-      try {
-        const result = await window.api.captureChoice(CHOICE_PROMPT)
-        setLabel(result === null ? '!' : parseChoice(result))
-      } catch {
-        setLabel('!')
-      } finally {
-        pending.current = false
-      }
-    }, delay)
+    timer.current = window.setTimeout(() => void capture(false), delay)
   }
 
   return (
@@ -114,7 +141,9 @@ export function ChoiceWindow() {
         onMouseLeave={cancelHover}
         onMouseDown={cancelHover}
       >
-        {label.length > 4 ? (
+        {loading ? (
+          '…'
+        ) : label.length > 4 ? (
           <span className="pointer-events-none">
             {label.slice(0, 4)}
             <br />
