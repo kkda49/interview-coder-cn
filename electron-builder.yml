@@ -1,0 +1,46 @@
+appId: com.electron.app
+productName: 桌面多模态 AI 助手
+directories:
+  buildResources: build
+files:
+  - 'out/**/*'
+  - 'resources/**/*'
+  - LICENSE
+  - README.md
+asarUnpack:
+  - resources/**
+win:
+  executableName: 桌面多模态 AI 助手
+nsis:
+  artifactName: interview-coder-cn-setup-${version}.${ext}
+  shortcutName: ${productName}
+  uninstallDisplayName: ${productName}
+  createDesktopShortcut: always
+mac:
+  artifactName: ${productName}-${version}-${arch}-mac.${ext}
+  entitlementsInherit: build/entitlements.mac.plist
+  publish: null # 关闭 macOS 自动更新功能
+  extendInfo:
+    - NSCameraUsageDescription: Application requests access to the device's camera.
+    - NSMicrophoneUsageDescription: Application requests access to the device's microphone.
+    - NSDocumentsFolderUsageDescription: Application requests access to the user's Documents folder.
+    - NSDownloadsFolderUsageDescription: Application requests access to the user's Downloads folder.
+  notarize: false
+dmg:
+  artifactName: ${productName}-${version}.${ext}
+linux:
+  target:
+    - AppImage
+    - snap
+    - deb
+  maintainer: electronjs.org
+  category: Utility
+appImage:
+  artifactName: ${productName}-${version}.${ext}
+npmRebuild: false
+publish:
+  provider: github
+  owner: kkda49
+  repo: interview-coder-cn
+electronDownload:
+  mirror: https://npmmirror.com/mirrors/electron/
