@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react
 import { useNavigate } from 'react-router'
 import { Minimize2 } from 'lucide-react'
 import { toast } from 'sonner'
-import { CHOICE_PROMPT, nextOpacity, OPACITY_MIN, useSettingsStore } from '@/lib/store/settings'
+import { CHOICE_PROMPT, nextOpacity, useSettingsStore } from '@/lib/store/settings'
 import { useSolutionStore } from '@/lib/store/solution'
 import { useChatStore } from '@/lib/store/chat'
 import { useTranscriptionStore } from '@/lib/store/transcription'
@@ -47,7 +47,9 @@ export function ChoiceWindow() {
   const navigate = useNavigate()
   const delay = useSettingsStore((s) => s.choiceHoverDelay)
   const fontSize = useSettingsStore((s) => s.readerFontSize)
-  const [backgroundOpacity, setBackgroundOpacity] = useState(OPACITY_MIN)
+  const [backgroundOpacity, setBackgroundOpacity] = useState(
+    () => useSettingsStore.getState().choiceBackgroundOpacity
+  )
   const [label, setLabel] = useState('?')
   const [hoverSide, setHoverSide] = useState<'left' | 'right' | null>(null)
   const waitForExit = useRef(false)

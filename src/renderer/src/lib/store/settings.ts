@@ -158,6 +158,7 @@ export interface Settings {
   activeSceneId: string
 
   opacity: number
+  choiceBackgroundOpacity: number
   /** Hide the app from captured window pixels when enabled */
   contentProtectionEnabled: boolean
   /** Show the click-through overlay toolbar above the main window */
@@ -226,6 +227,7 @@ const defaultSettings: Settings = {
   activeSceneId: CODING_SCENE_ID,
 
   opacity: 0.8,
+  choiceBackgroundOpacity: 0.05,
   contentProtectionEnabled: true,
   showOverlayToolbar: true,
   toolbarHoverDelay: 1000,

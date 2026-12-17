@@ -65,6 +65,7 @@ import {
 export default function SettingsPage() {
   const {
     opacity,
+    choiceBackgroundOpacity,
     contentProtectionEnabled,
     showOverlayToolbar,
     toolbarHoverDelay,
@@ -127,6 +128,7 @@ export default function SettingsPage() {
   const chatThinkingLevel = chatModelThinkingLevels[chatModelId] ?? 'auto'
 
   const [previewOpacity, setPreviewOpacity] = useState(false)
+  const [choiceOpacityDraft, setChoiceOpacityDraft] = useState<string | null>(null)
   useEffect(() => {
     if (!previewOpacity) return
     document.body.style.opacity = opacity.toString()
@@ -878,14 +880,13 @@ export default function SettingsPage() {
           <div className="space-y-4">
             <div className="flex items-center justify-between">
               <label className="text-sm font-medium">
-                窗口不透明度 {Math.round(opacity * 100)}%
-                <span className="ml-2 text-xs font-light">
-                  拖动预览，松开后设置页恢复清晰
-                </span>
+                主窗口不透明度 {Math.round(opacity * 100)}%
+                <span className="ml-2 text-xs font-light">拖动预览，松开后设置页恢复清晰</span>
               </label>
               <div className="w-60 flex items-center gap-2">
                 <span className="text-xs whitespace-nowrap">透明</span>
                 <Slider
+                  aria-label="主窗口不透明度"
                   min={OPACITY_MIN}
                   max={OPACITY_MAX}
                   step={OPACITY_STEP}
@@ -897,6 +898,60 @@ export default function SettingsPage() {
                   onValueChange={([value]) => updateSetting('opacity', value)}
                 />
                 <span className="text-xs whitespace-nowrap">不透明</span>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between gap-4">
+              <div>
+                <div id="choice-opacity-label" className="text-sm font-medium">
+                  选项小窗背景不透明度
+                </div>
+                <p className="mt-1 text-xs font-light leading-5">
+                  输入 1 到 100 的整数，按回车或点击其他位置保存。快捷键只临时调节背景。
+                </p>
+              </div>
+              <div className="flex w-60 shrink-0 items-center gap-2">
+                <span className="text-xs whitespace-nowrap">透明</span>
+                <Slider
+                  aria-labelledby="choice-opacity-label"
+                  min={OPACITY_MIN}
+                  max={OPACITY_MAX}
+                  step={OPACITY_STEP}
+                  value={[choiceBackgroundOpacity]}
+                  onValueChange={([value]) => {
+                    setChoiceOpacityDraft(null)
+                    updateSetting('choiceBackgroundOpacity', value)
+                  }}
+                />
+                <label className="flex shrink-0 items-center gap-1 text-sm">
+                  <input
+                    aria-label="选项小窗背景不透明度百分比"
+                    type="number"
+                    min={OPACITY_MIN * 100}
+                    max={OPACITY_MAX * 100}
+                    step={1}
+                    className="w-16 rounded-md border border-gray-300 bg-white px-1.5 py-1 text-right tabular-nums"
+                    value={choiceOpacityDraft ?? Math.round(choiceBackgroundOpacity * 100)}
+                    onFocus={(event) => event.currentTarget.select()}
+                    onChange={(event) => setChoiceOpacityDraft(event.currentTarget.value)}
+                    onBlur={(event) => {
+                      const percent = event.currentTarget.valueAsNumber
+                      if (Number.isFinite(percent)) {
+                        const value = Math.max(
+                          OPACITY_MIN,
+                          Math.min(OPACITY_MAX, Math.round(percent) / 100)
+                        )
+                        updateSetting('choiceBackgroundOpacity', value)
+                      }
+                      setChoiceOpacityDraft(null)
+                    }}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter') event.currentTarget.blur()
+                      if (event.key === 'Escape') setChoiceOpacityDraft(null)
+                    }}
+                  />
+                  %
+                </label>
               </div>
             </div>
 
