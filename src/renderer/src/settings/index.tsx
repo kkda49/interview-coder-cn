@@ -906,10 +906,12 @@ export default function SettingsPage() {
                   选项小窗悬停时间
                 </div>
                 <p className="mt-1 text-xs font-light leading-5">
-                  悬停在 ? 或字母上，会将小窗所在屏幕的整张截图发送给截图模型。
+                  左半边悬停截新题，右半边悬停追加本题图片。每次截图后请移出小窗再移入。
+                  <br />
+                  每次会将小窗所在屏幕的整张截图发送给截图模型，追加时会带上本题之前的截图。
                   {screenshotAutoSave && '已开启截图自动保存。'}
                   <br />
-                  移开再移回可截下一题。右键点字母或按 Esc 返回主窗口。
+                  右键点字母或按 Esc 返回主窗口。
                 </p>
               </div>
               <div

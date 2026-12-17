@@ -10,7 +10,7 @@ export function Shortcuts() {
       title="快捷键"
       description="快捷键是操作应用的主要方式，您可以在设置中自定义快捷键。"
     >
-      <ShortcutItemGroup category="Window Management" />
+      <ShortcutItemGroup category="窗口" />
       <ShortcutItemGroup category="Screenshot & AI" />
       <ShortcutItemGroup category="Navigation" />
       <ShortcutItemGroup category="Window Movement" />
@@ -45,7 +45,7 @@ function ShortcutItem({ action, shortcutKey }: { action: string; shortcutKey: st
 
 const getCategoryName = (category: string) => {
   const categoryMap: Record<string, string> = {
-    'Window Management': '窗口管理',
+    窗口: '窗口管理',
     'Screenshot & AI': '截图与AI',
     Navigation: '页面导航',
     'Window Movement': '窗口移动'
@@ -56,6 +56,7 @@ const getCategoryName = (category: string) => {
 const getShortcutDescription = (action: string) => {
   const descriptionMap: Record<string, string> = {
     hideOrShowMainWindow: '隐藏/显示窗口',
+    quitApp: '退出整个程序',
     ignoreOrEnableMouse: '鼠标穿透(窗口对鼠标隐身)',
     increaseOpacity: '提高不透明度(窗口更清晰)',
     decreaseOpacity: '提高透明度(窗口更透明)',

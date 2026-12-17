@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react'
 import { useNavigate } from 'react-router'
 import { Minimize2 } from 'lucide-react'
 import { toast } from 'sonner'
-import { CHOICE_PROMPT, useSettingsStore } from '@/lib/store/settings'
+import { CHOICE_PROMPT, nextOpacity, OPACITY_MIN, useSettingsStore } from '@/lib/store/settings'
 import { useSolutionStore } from '@/lib/store/solution'
 import { useChatStore } from '@/lib/store/chat'
 import { useTranscriptionStore } from '@/lib/store/transcription'
@@ -47,21 +47,32 @@ export function ChoiceWindow() {
   const navigate = useNavigate()
   const delay = useSettingsStore((s) => s.choiceHoverDelay)
   const fontSize = useSettingsStore((s) => s.readerFontSize)
+  const [backgroundOpacity, setBackgroundOpacity] = useState(OPACITY_MIN)
   const [label, setLabel] = useState('?')
-  const [armed, setArmed] = useState(false)
+  const [hoverSide, setHoverSide] = useState<'left' | 'right' | null>(null)
+  const waitForExit = useRef(false)
   const timer = useRef<number | undefined>(undefined)
   const pending = useRef<symbol | null>(null)
   const [loading, setLoading] = useState(false)
   const ready = useRef(false)
   useReaderShortcuts(false)
 
+  useEffect(() => {
+    window.api.onAdjustOpacity((delta) => {
+      setBackgroundOpacity((current) => nextOpacity(current, delta))
+    })
+    return () => window.api.removeAdjustOpacityListener()
+  }, [])
+
   const cancelHover = useCallback(() => {
     window.clearTimeout(timer.current)
-    setArmed(false)
+    timer.current = undefined
+    setHoverSide(null)
   }, [])
 
   const capture = useCallback(
     async (append: boolean) => {
+      if (timer.current !== undefined) waitForExit.current = true
       cancelHover()
       if (pending.current) return
       const id = Symbol()
@@ -119,15 +130,25 @@ export function ChoiceWindow() {
     }
   }, [navigate, capture, cancelHover])
 
-  function startHover() {
-    if (!ready.current || pending.current) return
-    setArmed(true)
-    timer.current = window.setTimeout(() => void capture(false), delay)
+  function trackHover(event: MouseEvent<HTMLOutputElement>) {
+    if (!ready.current || pending.current || waitForExit.current) return
+    const { left, width } = event.currentTarget.getBoundingClientRect()
+    const side = event.clientX < left + width / 2 ? 'left' : 'right'
+    if (side === hoverSide) return
+    // Crossing the midpoint starts a full dwell on the new side.
+    window.clearTimeout(timer.current)
+    setHoverSide(side)
+    timer.current = window.setTimeout(() => void capture(side === 'right'), delay)
   }
 
   return (
     <div
       className="coder-shell items-center justify-center select-none [-webkit-app-region:drag]"
+      style={{ backgroundColor: `rgb(36 38 40 / ${backgroundOpacity})` }}
+      onMouseLeave={() => {
+        waitForExit.current = false
+        cancelHover()
+      }}
       onContextMenu={(event) => {
         event.preventDefault()
         cancelHover()
@@ -137,7 +158,8 @@ export function ChoiceWindow() {
       <output
         className="relative flex h-full w-[calc(100%-10px)] items-center justify-center overflow-hidden text-center leading-none [-webkit-app-region:no-drag]"
         style={{ fontSize: label.length > 4 ? 10 : Math.min(fontSize, 20, 42 / label.length) }}
-        onMouseEnter={startHover}
+        onMouseEnter={trackHover}
+        onMouseMove={hoverSide ? trackHover : undefined}
         onMouseLeave={cancelHover}
         onMouseDown={cancelHover}
       >
@@ -152,7 +174,17 @@ export function ChoiceWindow() {
         ) : (
           label
         )}
-        {armed && <span className="dwell-progress" style={{ animationDuration: delay + 'ms' }} />}
+        {hoverSide && (
+          <span
+            key={hoverSide}
+            className="dwell-progress"
+            style={{
+              left: hoverSide === 'right' ? '50%' : 0,
+              width: '50%',
+              animationDuration: delay + 'ms'
+            }}
+          />
+        )}
       </output>
     </div>
   )

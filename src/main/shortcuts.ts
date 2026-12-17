@@ -1,4 +1,4 @@
-import { globalShortcut, ipcMain, screen } from 'electron'
+import { app, globalShortcut, ipcMain, screen } from 'electron'
 import type { BrowserWindow, Rectangle } from 'electron'
 import type { ModelMessage } from 'ai'
 import { randomUUID } from 'node:crypto'
@@ -825,6 +825,7 @@ function clearKnowledgeScopedConversations(): void {
 }
 
 const callbacks: Record<string, () => void> = {
+  quitApp: () => app.quit(),
   switchAssistantMode: () => {
     if (state.inCoderPage) setAssistantMode(state.assistantMode === 'chat' ? 'screenshot' : 'chat')
   },

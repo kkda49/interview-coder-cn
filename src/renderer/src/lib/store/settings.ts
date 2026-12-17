@@ -89,6 +89,16 @@ export const OPACITY_MIN = 0.01
 export const OPACITY_MAX = 1
 export const OPACITY_STEP = 0.01
 const FINE_OPACITY_LIMIT = 0.1
+
+export function nextOpacity(current: number, delta: number): number {
+  // Stop at 10% before switching to single percentage points.
+  const fine = current < FINE_OPACITY_LIMIT || (current === FINE_OPACITY_LIMIT && delta < 0)
+  const raw = fine
+    ? current + Math.sign(delta) * OPACITY_STEP
+    : Math.max(FINE_OPACITY_LIMIT, current + delta)
+  return Math.min(OPACITY_MAX, Math.max(OPACITY_MIN, Math.round(raw * 100) / 100))
+}
+
 const API_BASE_URL_HISTORY_LIMIT = 10
 
 function rememberBaseURL(history: string[], value: string): string[] {
@@ -270,17 +280,7 @@ export const useSettingsStore = create<SettingsStore>()(
               }
         )
       },
-      adjustOpacity: (delta) => {
-        const current = get().opacity
-        // Stop at 10% before switching to single percentage points.
-        const fine = current < FINE_OPACITY_LIMIT || (current === FINE_OPACITY_LIMIT && delta < 0)
-        const raw = fine
-          ? current + Math.sign(delta) * OPACITY_STEP
-          : Math.max(FINE_OPACITY_LIMIT, current + delta)
-        // Round to 2 decimals to avoid float drift across repeated presses
-        const opacity = Math.min(OPACITY_MAX, Math.max(OPACITY_MIN, Math.round(raw * 100) / 100))
-        set({ opacity })
-      },
+      adjustOpacity: (delta) => set((state) => ({ opacity: nextOpacity(state.opacity, delta) })),
       syncSettings: (settings) => {
         set((state) => ({
           ...settings,

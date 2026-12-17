@@ -115,5 +115,11 @@
     "category": "阅读",
     "scope": "global"
   },
-  "focusChatInput": { "label": "聚焦文字输入框", "key": "", "category": "阅读", "scope": "local" }
+  "focusChatInput": { "label": "聚焦文字输入框", "key": "", "category": "阅读", "scope": "local" },
+  "quitApp": {
+    "label": "退出整个程序",
+    "key": "Primary+N",
+    "category": "窗口",
+    "scope": "global"
+  }
 }

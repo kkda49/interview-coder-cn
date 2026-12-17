@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useState } from 'react'
 import { HashRouter, Routes, Route, useLocation } from 'react-router'
 import { Toaster } from 'sonner'
 import CoderPage from '@/coder'
@@ -108,21 +108,21 @@ function WindowAppearanceController() {
   const location = useLocation()
   const showOverlayToolbar = useSettingsStore((state) => state.showOverlayToolbar)
   const opacity = useSettingsStore((state) => state.opacity)
-  const useOpacity = location.pathname === '/' || location.pathname === '/choice'
+  const isMainPage = location.pathname === '/'
 
-  useEffect(() => {
-    if (!useOpacity) return
+  useLayoutEffect(() => {
+    if (!isMainPage) return
     document.body.style.opacity = opacity.toString()
     return () => {
       document.body.style.opacity = ''
     }
-  }, [opacity, useOpacity])
+  }, [opacity, isMainPage])
 
   useEffect(() => {
-    if (!useOpacity) return
+    if (!isMainPage) return
     window.api.onAdjustOpacity((delta) => useSettingsStore.getState().adjustOpacity(delta))
     return () => window.api.removeAdjustOpacityListener()
-  }, [useOpacity])
+  }, [isMainPage])
 
   useEffect(() => {
     // The toolbar window renders this app too, but must not drive its own visibility
