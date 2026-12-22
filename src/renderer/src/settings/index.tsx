@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import {
   ArrowLeft,
+  BookOpenText,
+  HelpCircle,
   SquareTerminal,
   Palette,
   Shield,
@@ -188,6 +190,18 @@ export default function SettingsPage() {
           </Button>
         </div>
         <h1>设置</h1>
+        <div className="actions ml-auto flex items-center pr-2">
+          <Button variant="ghost" asChild size="icon" className="size-8">
+            <Link to="/knowledge" aria-label="岗位知识库">
+              <BookOpenText className="size-4" />
+            </Link>
+          </Button>
+          <Button variant="ghost" asChild size="icon" className="size-8">
+            <Link to="/help" aria-label="帮助">
+              <HelpCircle className="size-4" />
+            </Link>
+          </Button>
+        </div>
       </div>
 
       {/* Settings Content */}

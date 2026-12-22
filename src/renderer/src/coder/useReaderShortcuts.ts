@@ -30,5 +30,4 @@ export function useReaderShortcuts(showScreenshots: boolean) {
       }),
     [showScreenshots]
   )
-  return (delta: number) => adjustFontSize(delta, showScreenshots)
 }

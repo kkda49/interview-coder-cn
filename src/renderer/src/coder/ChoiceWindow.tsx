@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react
 import { useNavigate } from 'react-router'
 import { Minimize2 } from 'lucide-react'
 import { toast } from 'sonner'
+import { Button } from '@/components/ui/button'
 import { CHOICE_PROMPT, nextOpacity, useSettingsStore } from '@/lib/store/settings'
 import { useSolutionStore } from '@/lib/store/solution'
 import { useChatStore } from '@/lib/store/chat'
@@ -31,15 +32,17 @@ export function ChoiceLauncher() {
   }
 
   return (
-    <button
+    <Button
       type="button"
-      style={{ width: 'auto' }}
-      className="gap-1.5 px-2 text-xs text-neutral-400 hover:text-white"
+      variant="ghost"
+      size="sm"
+      className="actions choice-launcher h-7 gap-1.5 px-2 text-xs"
+      aria-label="选项小窗"
       onClick={enterChoice}
     >
       <Minimize2 className="size-3.5" />
-      选项小窗
-    </button>
+      <span>选项小窗</span>
+    </Button>
   )
 }
 

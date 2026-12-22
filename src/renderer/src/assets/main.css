@@ -55,7 +55,7 @@
 }
 
 .overlay-toolbar {
-  @apply flex h-[52px] items-center gap-1 rounded-md bg-gray-700/80 p-2 text-white;
+  @apply flex h-[52px] items-center gap-1 overflow-clip rounded-md bg-gray-700/80 p-2 text-white;
   -webkit-app-region: no-drag;
 }
 
@@ -97,19 +97,6 @@ body:has(.overlay-toolbar-root) {
   flex-shrink: 0;
   background: #303335;
 }
-.coder-header {
-  gap: 12px;
-}
-.coder-header .app-brand {
-  min-width: 0;
-  white-space: nowrap;
-}
-.coder-header .mode-control {
-  margin-left: auto;
-}
-.coder-header > .actions:last-child {
-  margin-left: 0;
-}
 .screenshot-workspace {
   display: flex;
   flex: 1;
@@ -128,22 +115,17 @@ body:has(.overlay-toolbar-root) {
 .coder-shell .chat-composer-band {
   background: #2d3032;
 }
-.reader-bar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 36px;
-  flex-shrink: 0;
-  padding: 2px 12px;
-  border-bottom: 1px solid #ffffff14;
-}
-.reader-bar button {
+.conversation-controls > button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   width: 28px;
   height: 28px;
+  flex-shrink: 0;
   border-radius: 4px;
+}
+.conversation-controls > [role='status'] {
+  max-width: 3rem;
 }
 .conversation-row {
   display: flex;
@@ -153,10 +135,10 @@ body:has(.overlay-toolbar-root) {
   padding: 12px 0;
   border-bottom: 1px solid #e1e3e5;
 }
-.reader-bar button:hover {
+.conversation-controls > button:hover {
   background: #ffffff12;
 }
-.reader-bar button:disabled {
+.conversation-controls > button:disabled {
   opacity: 0.35;
 }
 .answer-markdown {
@@ -207,26 +189,6 @@ body:has(.overlay-toolbar-root) {
 }
 .reader-controls {
   flex-shrink: 0;
-}
-
-/* Keep the launcher ahead of the draggable title area, even when the row wraps. */
-.reader-controls[data-mode='screenshot'] {
-  display: flex;
-  flex-wrap: wrap;
-  background: #303335;
-}
-.reader-controls[data-mode='screenshot'] .reader-bar {
-  flex: 1 0 auto;
-  padding-inline: 8px 0;
-  border: 0;
-  -webkit-app-region: no-drag;
-}
-.reader-controls[data-mode='screenshot'] .reader-bar > span,
-.reader-controls[data-mode='screenshot'] .app-brand span {
-  display: none;
-}
-.reader-controls[data-mode='screenshot'] #app-header {
-  flex: 1 0 auto;
 }
 
 /* Reveal controls over the answer without changing the space used for text fitting. */
@@ -623,15 +585,22 @@ body:has(.overlay-toolbar-root) {
     gap: 8px;
   }
 }
-@media (max-width: 820px) {
-  .coder-header .app-brand {
+@media (width < 380px) {
+  .coder-header .header-secondary,
+  .coder-header[data-mode='screenshot'] .mode-switch {
     display: none;
   }
-  .coder-header .mode-control {
-    margin-left: 0;
+}
+@media (width < 170px) {
+  .coder-header {
+    padding-inline: 4px;
   }
-  .coder-header > .actions:last-child {
-    margin-left: auto;
+  .coder-header :is(.choice-launcher, .mode-switch, .header-essential) {
+    width: 26px;
+    padding-inline: 0;
+  }
+  .coder-header :is(.choice-launcher, .mode-switch) > span {
+    display: none;
   }
 }
 @media (max-width: 600px) {

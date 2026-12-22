@@ -1,9 +1,11 @@
+import { readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { BrowserWindow, screen } from 'electron'
+import { app, BrowserWindow, screen } from 'electron'
 import { is } from '@electron-toolkit/utils'
 import appConfig from '../../app.config.json'
 
-const TOOLBAR_WIDTH = 520
+const DEFAULT_TOOLBAR_WIDTH = 520
+const MIN_TOOLBAR_WIDTH = 48
 const TOOLBAR_HEIGHT = 52
 const TOOLBAR_INSET = 4
 
@@ -13,16 +15,32 @@ let ownerWindow: BrowserWindow | null = null
 let isToolbarWanted = false
 let toolbarOpacity = appConfig.interface.windowOpacity
 
+function readToolbarWidth(path: string): number {
+  try {
+    const { width } = JSON.parse(readFileSync(path, 'utf8'))
+    if (Number.isInteger(width) && width >= MIN_TOOLBAR_WIDTH) return width
+  } catch {
+    // Use the default on first launch or if the file is invalid.
+  }
+  return DEFAULT_TOOLBAR_WIDTH
+}
+
 /**
  * Click-through alternative to the global shortcuts: a small always-on-top
  * window of buttons, glued above the main window and hidden along with it.
  */
 export function createToolbarWindow(parent: BrowserWindow): void {
+  const widthPath = join(app.getPath('userData'), 'toolbar-width.json')
+  const workArea = screen.getDisplayMatching(parent.getBounds()).workArea
+  let savedWidth = readToolbarWidth(widthPath)
   toolbarWindow = new BrowserWindow({
-    width: TOOLBAR_WIDTH,
+    width: Math.max(MIN_TOOLBAR_WIDTH, Math.min(savedWidth, workArea.width)),
     height: TOOLBAR_HEIGHT,
+    minWidth: MIN_TOOLBAR_WIDTH,
+    minHeight: TOOLBAR_HEIGHT,
+    maxHeight: TOOLBAR_HEIGHT,
     frame: false,
-    resizable: false,
+    maximizable: false,
     title: '',
     transparent: true,
     hasShadow: false,
@@ -48,6 +66,24 @@ export function createToolbarWindow(parent: BrowserWindow): void {
   toolbarWindow.setAlwaysOnTop(true, 'screen-saver', 2)
   toolbarWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
   toolbarWindow.setContentProtection(true)
+
+  const saveToolbarWidth = () => {
+    if (!toolbarWindow || toolbarWindow.isDestroyed()) return
+    const [width] = toolbarWindow.getSize()
+    if (width === savedWidth) return
+    try {
+      writeFileSync(`${widthPath}.tmp`, JSON.stringify({ width }), 'utf8')
+      renameSync(`${widthPath}.tmp`, widthPath)
+      savedWidth = width
+    } catch (error) {
+      console.warn('Could not save the toolbar width:', error)
+    }
+  }
+  toolbarWindow.on('resized', () => {
+    saveToolbarWidth()
+    syncToolbarPosition()
+  })
+  parent.on('close', saveToolbarWidth)
 
   let resizing = false
   const syncToolbarPositionUnlessResizing = () => {
@@ -84,10 +120,8 @@ function syncToolbarPosition(): void {
 
   const mainBounds = ownerWindow.getBounds()
   const workArea = screen.getDisplayMatching(mainBounds).workArea
-  const x = Math.max(
-    workArea.x,
-    Math.min(mainBounds.x, workArea.x + workArea.width - TOOLBAR_WIDTH)
-  )
+  const [width] = toolbarWindow.getSize()
+  const x = Math.max(workArea.x, Math.min(mainBounds.x, workArea.x + workArea.width - width))
   const y = Math.max(workArea.y, mainBounds.y - TOOLBAR_HEIGHT - TOOLBAR_INSET)
   const [currentX, currentY] = toolbarWindow.getPosition()
   if (x !== currentX || y !== currentY) toolbarWindow.setPosition(x, y)

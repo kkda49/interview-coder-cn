@@ -1,7 +1,8 @@
 import { useState } from 'react'
-import { BookOpenText, Camera, HelpCircle, MessageCircle, SettingsIcon, X } from 'lucide-react'
+import { BookOpenText, Camera, Ellipsis, MessageCircle, SettingsIcon, X } from 'lucide-react'
 import { useNavigate } from 'react-router'
 import { Button } from '@/components/ui/button'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import {
   Dialog,
   DialogContent,
@@ -22,7 +23,8 @@ import { useChatStore } from '@/lib/store/chat'
 import { useKnowledgeStore } from '@/lib/store/knowledge'
 import { useSolutionStore } from '@/lib/store/solution'
 import { hasBuiltinKnowledgeApi } from '@/lib/utils'
-import appIcon from '@/assets/app-icon.svg'
+import { ChoiceLauncher } from './ChoiceWindow'
+import { ConversationHistory } from './ConversationHistory'
 import {
   BUILTIN_FRONTEND_KNOWLEDGE_PROFILE_ID,
   type AssistantMode
@@ -39,6 +41,7 @@ export function AppHeader() {
   )
   const hasChatContext = useChatStore((state) => Boolean(state.messages.length || state.isLoading))
   const [pendingKnowledgeValue, setPendingKnowledgeValue] = useState<string | undefined>(undefined)
+  const [moreOpen, setMoreOpen] = useState(false)
 
   const changeMode = (mode: AssistantMode) => {
     setAssistantMode(mode)
@@ -99,79 +102,84 @@ export function AppHeader() {
       ? BUILTIN_FRONTEND_KNOWLEDGE_PROFILE_ID
       : NO_PROFILE_VALUE)
 
-  return (
-    <div id="app-header" className="coder-header relative flex items-center px-2 text-white">
-      <div className="app-brand flex items-center gap-2 text-xs font-medium text-white/80">
-        <img
-          src={appIcon}
-          alt=""
-          className="size-6 rounded-[7px] shadow-[0_0_16px_rgba(86,220,239,0.2)]"
-        />
-        <span>桌面多模态 AI 助手</span>
-      </div>
+  const inScreenshotMode = assistantMode === 'screenshot'
+  const modeLabel = inScreenshotMode ? '文字对话' : '截图解题'
+  const ModeIcon = inScreenshotMode ? MessageCircle : Camera
 
-      <div className="actions mode-control flex h-7 shrink-0 rounded-md bg-black/20 p-0.5">
-        <button
-          type="button"
-          aria-pressed={assistantMode === 'screenshot'}
-          className={`flex min-w-24 items-center justify-center gap-1.5 rounded px-2 text-xs transition-colors ${
-            assistantMode === 'screenshot'
-              ? 'bg-white/20 text-white shadow-sm'
-              : 'text-white/65 hover:text-white'
-          }`}
-          onClick={() => changeMode('screenshot')}
-        >
-          <Camera className="size-3.5" />
-          截图解题
-        </button>
-        <button
-          type="button"
-          aria-pressed={assistantMode === 'chat'}
-          className={`flex min-w-24 items-center justify-center gap-1.5 rounded px-2 text-xs transition-colors ${
-            assistantMode === 'chat'
-              ? 'bg-white/20 text-white shadow-sm'
-              : 'text-white/65 hover:text-white'
-          }`}
-          onClick={() => changeMode('chat')}
-        >
-          <MessageCircle className="size-3.5" />
-          文字对话
-        </button>
-      </div>
+  return (
+    <div
+      id="app-header"
+      data-mode={assistantMode}
+      className="coder-header relative flex flex-nowrap items-center gap-1.5 px-2 text-white"
+    >
+      {inScreenshotMode && <ChoiceLauncher />}
+      <Button
+        type="button"
+        variant="ghost"
+        size="sm"
+        className="actions mode-switch h-7 gap-1.5 px-2 text-xs"
+        onClick={() => changeMode(inScreenshotMode ? 'chat' : 'screenshot')}
+        aria-label={modeLabel}
+      >
+        <ModeIcon className="size-3.5" />
+        <span>{modeLabel}</span>
+      </Button>
 
       <div
         className={`actions ml-auto flex items-center ${ignoreMouse ? 'pointer-events-none' : ''}`}
       >
-        <Select value={selectedKnowledgeValue} onValueChange={requestProfileChange}>
-          <SelectTrigger
-            size="sm"
-            className="mr-1 hidden h-7 w-40 border-white/15 bg-black/10 text-xs text-white shadow-none hover:bg-white/10 md:flex [&_svg]:text-white/60"
-            aria-label="当前知识库模式"
-          >
-            <BookOpenText className="size-3.5 text-white/70" />
-            <SelectValue placeholder="未启用岗位" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={BUILTIN_FRONTEND_KNOWLEDGE_PROFILE_ID}>前端通用知识</SelectItem>
-            <SelectItem value={NO_PROFILE_VALUE}>不使用知识库</SelectItem>
-            {snapshot.profiles.map((profile) => (
-              <SelectItem key={profile.id} value={profile.id}>
-                {profile.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <div className="conversation-controls header-secondary flex items-center">
+          <ConversationHistory />
+        </div>
+        <Popover open={moreOpen} onOpenChange={setMoreOpen}>
+          <PopoverTrigger asChild>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="header-secondary size-8 cursor-pointer hover:opacity-50"
+              aria-label="更多"
+            >
+              <Ellipsis className="size-4" />
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent align="end" aria-label="更多操作" className="w-56 space-y-2 p-2">
+            <Select
+              value={selectedKnowledgeValue}
+              onValueChange={(value) => {
+                setMoreOpen(false)
+                requestProfileChange(value)
+              }}
+            >
+              <SelectTrigger size="sm" className="w-full" aria-label="当前知识库模式">
+                <SelectValue placeholder="未启用岗位" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={BUILTIN_FRONTEND_KNOWLEDGE_PROFILE_ID}>前端通用知识</SelectItem>
+                <SelectItem value={NO_PROFILE_VALUE}>不使用知识库</SelectItem>
+                {snapshot.profiles.map((profile) => (
+                  <SelectItem key={profile.id} value={profile.id}>
+                    {profile.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="w-full justify-start"
+              onClick={() => navigate('/knowledge')}
+            >
+              <BookOpenText className="size-4" />
+              岗位知识库
+            </Button>
+          </PopoverContent>
+        </Popover>
         <Button
           variant="ghost"
-          className="size-8 cursor-pointer hover:opacity-50"
-          onClick={() => navigate('/knowledge')}
-          aria-label="岗位知识库"
-        >
-          <BookOpenText className="size-4" />
-        </Button>
-        <Button
-          variant="ghost"
-          className="size-8 cursor-pointer hover:opacity-50"
+          size="icon"
+          className="header-essential size-8 cursor-pointer hover:opacity-50"
           onClick={() => navigate('/settings')}
           aria-label="设置"
         >
@@ -179,15 +187,8 @@ export function AppHeader() {
         </Button>
         <Button
           variant="ghost"
-          className="size-8 cursor-pointer hover:opacity-50"
-          onClick={() => navigate('/help')}
-          aria-label="帮助"
-        >
-          <HelpCircle className="size-4" />
-        </Button>
-        <Button
-          variant="ghost"
-          className="size-8 cursor-pointer hover:opacity-50 hover:text-red-500"
+          size="icon"
+          className="header-essential size-8 cursor-pointer hover:opacity-50 hover:text-red-500"
           onClick={() => window.close()}
           aria-label="关闭"
         >
