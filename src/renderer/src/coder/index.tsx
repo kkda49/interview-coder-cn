@@ -20,14 +20,12 @@ import { startAudioCapture, stopAudioCapture } from '@/lib/audio-capture'
 
 import { AppHeader } from './AppHeader'
 import { AppContent } from './AppContent'
-import { AppStatusBar } from './AppStatusBar'
 import { PrerequisitesChecker } from './PrerequisitesChecker'
 import { TranscriptionBar } from './TranscriptionBar'
 import { ChatWorkspace } from './ChatWorkspace'
 
 export default function CoderPage() {
-  const { apiKey, chatApiKey, chatModel, readerFontSize, readerLineHeight } =
-    useSettingsStore()
+  const { apiKey, chatApiKey, chatModel, readerFontSize, readerLineHeight } = useSettingsStore()
   const { assistantMode, syncAppState, setAssistantMode } = useAppStore()
   const { isPaused, setIsTranscribing, setIsPaused, updateTranscript, clearText } =
     useTranscriptionStore(
@@ -42,7 +40,10 @@ export default function CoderPage() {
   const speechAttempt = useRef(0)
   const speechSession = useRef<string | null>(null)
   const stoppingSpeech = useRef(false)
-  const { setErrorMessage } = useSolutionStore()
+  const setErrorMessage = useSolutionStore((state) => state.setErrorMessage)
+  const readingAnswer = useSolutionStore(
+    (state) => !state.errorMessage && Boolean(state.isLoading || state.solutionChunks[0]?.trim())
+  )
   const { handleEvent: handleChatEvent } = useChatStore()
 
   useEffect(() => {
@@ -280,6 +281,7 @@ export default function CoderPage() {
   return (
     <div
       className="coder-shell"
+      data-answer-only={assistantMode === 'screenshot' && readingAnswer ? '' : undefined}
       style={
         {
           '--reader-font-size': `${readerFontSize}px`,
@@ -287,8 +289,11 @@ export default function CoderPage() {
         } as CSSProperties
       }
     >
-      <AppHeader />
-      <ReaderBar />
+      <div className="reader-controls" data-mode={assistantMode}>
+        {assistantMode === 'screenshot' && <ReaderBar />}
+        <AppHeader />
+        {assistantMode === 'chat' && <ReaderBar />}
+      </div>
       <div className={assistantMode === 'screenshot' ? 'screenshot-workspace' : 'hidden'}>
         <TranscriptionBar
           isPaused={isPaused}
@@ -296,7 +301,6 @@ export default function CoderPage() {
           onResume={() => void handleToggleTranscription()}
         />
         <AppContent />
-        <AppStatusBar />
       </div>
       <div className={assistantMode === 'chat' ? 'contents' : 'hidden'}>
         <ChatWorkspace

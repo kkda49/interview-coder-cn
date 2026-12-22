@@ -24,9 +24,14 @@ export default function App() {
   useEffect(() => {
     if (isToolbar) return
     window.api.getAppSettings().then((settings) => {
-      const blankFields = Object.keys(settings).filter(
-        (key) => settings[key] && !settingsStore[key]
-      )
+      // A new profile can be deliberately blank. Never mix in another connection's defaults.
+      const { apiProfiles } = settingsStore
+      const blankFields = Object.keys(settings).filter((key) => {
+        if (apiProfiles.screenshot && ['apiKey', 'apiBaseURL', 'model'].includes(key)) return false
+        if (apiProfiles.chat && ['chatApiKey', 'chatApiBaseURL', 'chatModel'].includes(key))
+          return false
+        return settings[key] && !settingsStore[key]
+      })
       settingsStore.syncSettings(
         blankFields.reduce(
           (acc, key) => {
@@ -43,7 +48,9 @@ export default function App() {
 
   useEffect(() => {
     if (initialized && !isToolbar) {
-      window.api.updateAppSettings(getCloneableFields(settingsStore))
+      const patch = getCloneableFields(settingsStore)
+      delete patch.apiProfiles
+      window.api.updateAppSettings(patch)
     }
   }, [initialized, settingsStore, isToolbar])
 

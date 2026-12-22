@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import type { ApiProfiles } from '../api-profiles'
 import appConfig from '../../../../../app.config.json'
 import { persist } from 'zustand/middleware'
 import codingPrompt from './prompts/coding.md?raw'
@@ -129,6 +130,7 @@ function normalizeThinkingLevels(value: unknown): Record<string, ThinkingLevel> 
 }
 
 export interface Settings {
+  apiProfiles: ApiProfiles
   readerFontSize: number
   readerLineHeight: number
   screenshotsCollapsed: boolean
@@ -201,6 +203,7 @@ interface SettingsStore extends Settings {
 }
 
 const defaultSettings: Settings = {
+  apiProfiles: {},
   readerFontSize: appConfig.interface.fontSize,
   readerLineHeight: appConfig.interface.lineHeight,
   screenshotsCollapsed: appConfig.interface.screenshotsCollapsed,
@@ -226,7 +229,7 @@ const defaultSettings: Settings = {
   scenes: createPresetScenes(),
   activeSceneId: CODING_SCENE_ID,
 
-  opacity: 0.8,
+  opacity: appConfig.interface.windowOpacity,
   choiceBackgroundOpacity: 0.05,
   contentProtectionEnabled: true,
   showOverlayToolbar: true,

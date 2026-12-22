@@ -2,7 +2,10 @@ import { create } from 'zustand'
 
 interface SolutionState {
   isLoading: boolean
+  // One entry per answer, newest first. Only the first entry receives stream updates.
   solutionChunks: string[]
+  fittedFontSize: number | null
+  autoFit: boolean
   screenshotData: string | null
   recentScreenshots: string[]
   errorMessage: string | null
@@ -11,7 +14,7 @@ interface SolutionState {
 interface SolutionStore extends SolutionState {
   setIsLoading: (isReceiving: boolean) => void
   addSolutionChunk: (chunk: string) => void
-  setSolutionChunks: (chunks: string[]) => void
+  startAnswer: () => void
   setScreenshotData: (data: string | null) => void
   setRecentScreenshots: (data: string[]) => void
   setErrorMessage: (message: string | null) => void
@@ -22,6 +25,8 @@ interface SolutionStore extends SolutionState {
 const defaultState: SolutionState = {
   isLoading: false,
   solutionChunks: [],
+  fittedFontSize: null,
+  autoFit: true,
   screenshotData: null,
   recentScreenshots: [],
   errorMessage: null
@@ -35,11 +40,17 @@ export const useSolutionStore = create<SolutionStore>()((set) => ({
   },
   addSolutionChunk: (chunk) => {
     set((state) => ({
-      solutionChunks: [state.solutionChunks.join('') + chunk]
+      solutionChunks: [(state.solutionChunks[0] ?? '') + chunk, ...state.solutionChunks.slice(1)]
     }))
   },
-  setSolutionChunks: (chunks) => {
-    set({ solutionChunks: chunks })
+  startAnswer: () => {
+    set((state) => ({
+      solutionChunks: ['', ...state.solutionChunks.filter((answer) => answer.trim())],
+      fittedFontSize: null,
+      autoFit: true,
+      isLoading: true,
+      errorMessage: null
+    }))
   },
   setScreenshotData: (data) => {
     set({ screenshotData: data })
@@ -48,7 +59,13 @@ export const useSolutionStore = create<SolutionStore>()((set) => ({
     set({ errorMessage: message })
   },
   clearSolution: () => {
-    set({ solutionChunks: [], isLoading: false, errorMessage: null })
+    set({
+      solutionChunks: [],
+      fittedFontSize: null,
+      autoFit: true,
+      isLoading: false,
+      errorMessage: null
+    })
   },
   resetState: () => {
     set(defaultState)

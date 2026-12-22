@@ -48,6 +48,8 @@ import {
 } from '../../../preload/contracts'
 import { isMac } from '@/lib/utils/env'
 import { ApiBaseUrlInput } from './ApiBaseUrlInput'
+import { ApiProfileSwitcher } from './ApiProfileSwitcher'
+import { activeProfile } from '@/lib/api-profiles'
 import { SelectModel } from './SelectModel'
 import { ThinkingEffortSlider } from './ThinkingEffortSlider'
 import { ModelDiagnostics } from './ModelDiagnostics'
@@ -70,6 +72,7 @@ export default function SettingsPage() {
     showOverlayToolbar,
     toolbarHoverDelay,
     choiceHoverDelay,
+    apiProfiles,
     apiProtocol,
     apiBaseURL,
     apiKey,
@@ -126,6 +129,12 @@ export default function SettingsPage() {
   const chatModelId = chatModel.trim()
   const screenshotThinkingLevel = modelThinkingLevels[screenshotModelId] ?? 'auto'
   const chatThinkingLevel = chatModelThinkingLevels[chatModelId] ?? 'auto'
+  const screenshotConnection = { apiProtocol, apiBaseURL, apiKey }
+  const chatConnection = {
+    apiProtocol: chatProvider === 'deepseek' ? ('chat-completions' as const) : chatApiProtocol,
+    apiBaseURL: chatProvider === 'deepseek' ? DEEPSEEK_API_BASE_URL : chatApiBaseURL,
+    apiKey: chatApiKey
+  }
 
   const [previewOpacity, setPreviewOpacity] = useState(false)
   const [choiceOpacityDraft, setChoiceOpacityDraft] = useState<string | null>(null)
@@ -190,6 +199,7 @@ export default function SettingsPage() {
             <Bot className="h-5 w-5 mr-2" />
             截图模型
           </h2>
+          <ApiProfileSwitcher target="screenshot" onSwitch={() => setShowApiKey(false)} />
 
           <div className="space-y-4">
             <div className="flex items-center justify-between">
@@ -261,14 +271,14 @@ export default function SettingsPage() {
               </div>
             </div>
 
-            <div className="flex items-center justify-between">
-              <label className="text-sm font-medium">
-                Model
-                <span className="ml-2 text-xs font-light">
-                  这里列了几个流行的国内和国外模型，请自行确认你的平台是否支持
-                </span>
-              </label>
-              <SelectModel value={model} onChange={(val) => updateSetting('model', val)} />
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label className="text-sm font-medium">模型</label>
+              <SelectModel
+                key={activeProfile(apiProfiles, 'screenshot')}
+                connection={screenshotConnection}
+                value={model}
+                onChange={(val) => updateSetting('model', val)}
+              />
             </div>
 
             <div className="flex items-center justify-between">
@@ -288,10 +298,9 @@ export default function SettingsPage() {
           </div>
         </div>
         <ModelDiagnostics
+          key={'screenshot-' + activeProfile(apiProfiles, 'screenshot')}
           connection={{
-            apiProtocol,
-            apiBaseURL,
-            apiKey,
+            ...screenshotConnection,
             model,
             thinkingLevel: screenshotThinkingLevel
           }}
@@ -302,6 +311,7 @@ export default function SettingsPage() {
             <MessageCircle className="h-5 w-5 mr-2" />
             文字对话模型
           </h2>
+          <ApiProfileSwitcher target="chat" onSwitch={() => setShowChatApiKey(false)} />
 
           <div className="space-y-4">
             <div className="flex items-center justify-between">
@@ -397,9 +407,11 @@ export default function SettingsPage() {
               </div>
             </div>
 
-            <div className="flex items-center justify-between">
-              <label className="text-sm font-medium">Model</label>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label className="text-sm font-medium">模型</label>
               <SelectModel
+                key={activeProfile(apiProfiles, 'chat')}
+                connection={chatConnection}
                 value={chatModel}
                 onChange={(value) => updateSetting('chatModel', value)}
                 presetModels={DEEPSEEK_MODELS.map((value) => ({ value, label: value }))}
@@ -438,10 +450,9 @@ export default function SettingsPage() {
           </div>
         </div>
         <ModelDiagnostics
+          key={'chat-' + activeProfile(apiProfiles, 'chat')}
           connection={{
-            apiProtocol: chatProvider === 'deepseek' ? 'chat-completions' : chatApiProtocol,
-            apiBaseURL: chatProvider === 'deepseek' ? DEEPSEEK_API_BASE_URL : chatApiBaseURL,
-            apiKey: chatApiKey,
+            ...chatConnection,
             model: chatModel,
             thinkingLevel: chatThinkingLevel
           }}

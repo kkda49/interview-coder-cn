@@ -82,7 +82,7 @@ export const settings = {
   chatCustomModels: [] as string[],
   chatSystemPrompt: DEFAULT_CHAT_SYSTEM_PROMPT,
   /** Kept in sync with the renderer so the overlay toolbar can match the main window */
-  opacity: 0.8,
+  opacity: appConfig.interface.windowOpacity,
   contentProtectionEnabled: true,
   /**
    * Dwell time in ms before hovering a toolbar button fires it; 0 disables hover

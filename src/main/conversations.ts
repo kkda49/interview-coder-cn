@@ -158,6 +158,7 @@ export function newConversation(mode: AssistantMode): Conversation {
     updatedAt: timestamp,
     chatMessages: [],
     visionText: '',
+    visionBreaks: [],
     visionStatus: 'idle',
     visionError: null,
     screenshots: [],
@@ -256,6 +257,12 @@ export function recordVisionEvent(channel: string, value?: string | string[]) {
   if (channel === 'solution-chunk') conversation.visionText += value as string
   if (channel === 'screenshots-updated') conversation.screenshots = value as string[]
   if (channel === 'ai-loading-start') {
+    // Keep export text chronological, with explicit separator ranges for the reader.
+    const end = conversation.visionText.length
+    if (end > (conversation.visionBreaks.at(-1)?.[1] ?? 0)) {
+      conversation.visionText += '\n\n---\n\n'
+      conversation.visionBreaks.push([end, conversation.visionText.length])
+    }
     conversation.visionStatus = 'streaming'
     conversation.visionError = null
   }
@@ -274,6 +281,29 @@ export function recordKnowledge(context: KnowledgeContextUsed) {
   touch(conversation)
 }
 
+// Older sessions used both blank lines and horizontal rules between turns.
+// Only split where the recorded assistant messages confirm the exact boundaries.
+function legacyVisionBreaks(conversation: Conversation): [number, number][] {
+  const breaks: [number, number][] = []
+  const text = conversation.visionText
+  let end = 0
+  for (const message of conversation.modelMessages) {
+    if (message.role !== 'assistant' || typeof message.content !== 'string' || !message.content)
+      continue
+    if (end > 0) {
+      const separator = ['\n\n---\n\n', '\n\n'].find((s) =>
+        text.startsWith(s + message.content, end)
+      )
+      if (!separator) return []
+      breaks.push([end, end + separator.length])
+      end += separator.length
+    }
+    if (!text.startsWith(message.content, end)) return []
+    end += message.content.length
+  }
+  return end === text.length ? breaks : []
+}
+
 export async function loadConversation(id: string): Promise<Conversation> {
   let conversation = loaded.get(id)
   if (!conversation) {
@@ -289,6 +319,7 @@ export async function loadConversation(id: string): Promise<Conversation> {
       dirty.add(id)
       queueSave()
     }
+    conversation.visionBreaks ??= legacyVisionBreaks(conversation)
     conversation.chatMessages.forEach((message) => {
       if (message.status === 'streaming') message.status = 'stopped'
     })

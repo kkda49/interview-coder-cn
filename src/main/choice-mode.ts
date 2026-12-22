@@ -1,4 +1,4 @@
-import { ipcMain, screen, type BrowserWindow, type Rectangle } from 'electron'
+import { ipcMain, screen, type BrowserWindow, type Rectangle, type Size } from 'electron'
 import { getSolutionStream } from './ai'
 import { settings } from './settings'
 import { takeScreenshot } from './take-screenshot'
@@ -22,7 +22,7 @@ export function routeChoiceAction(action: ChoiceAction): boolean {
   return true
 }
 
-export function attachChoiceMode(win: BrowserWindow): void {
+export function attachChoiceMode(win: BrowserWindow): () => Size {
   let previous: Rectangle | undefined
   let request: AbortController | undefined
   let maximized = false
@@ -133,4 +133,9 @@ export function attachChoiceMode(win: BrowserWindow): void {
     ipcMain.removeHandler('cancelChoice')
     ipcMain.removeHandler('captureChoice')
   })
+
+  return () => {
+    const { width, height } = previous ?? win.getNormalBounds()
+    return { width, height }
+  }
 }

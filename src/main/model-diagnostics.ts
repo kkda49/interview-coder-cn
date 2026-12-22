@@ -1,5 +1,6 @@
 import { ipcMain } from 'electron'
 import { generateText, streamText } from 'ai'
+import { listModels } from './model-list'
 import {
   createLanguageModel,
   getProviderOptions,
@@ -13,6 +14,8 @@ import {
   type ModelDiagnosticInput,
   type ModelDiagnosticResult
 } from '../preload/contracts'
+
+ipcMain.handle('listModels', (_event, input) => listModels(input))
 
 ipcMain.handle(
   'diagnoseModel',

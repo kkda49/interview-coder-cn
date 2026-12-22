@@ -149,7 +149,6 @@ let pendingConversationTransitions = 0
 let visionConversationMessages: ModelMessage[] = []
 let chatConversationMessages: ModelMessage[] = []
 let recentScreenshots: string[] = [] // 最近截图，水平预览 (限5张)
-let hasAppendSeparator = false
 
 const autoReplyQueue = new TranscriptionAutoReplyQueue(() => {
   drainAutoReplyQueue()
@@ -403,7 +402,6 @@ export function restoreConversationModels() {
   visionConversationMessages = activeConversation('screenshot').modelMessages
   chatConversationMessages = activeConversation('chat').modelMessages
   recentScreenshots = activeConversation('screenshot').screenshots
-  hasAppendSeparator = false
 }
 
 function getMessageText(message: ModelMessage): string {
@@ -814,7 +812,6 @@ function clearKnowledgeScopedConversations(): void {
   visionConversationMessages = []
   chatConversationMessages = []
   recentScreenshots = []
-  hasAppendSeparator = false
 
   const mainWindow = global.mainWindow
   if (mainWindow && !mainWindow.isDestroyed()) {
@@ -911,7 +908,6 @@ const callbacks: Record<string, () => void> = {
       ]
 
       recentScreenshots = [screenshotData]
-      hasAppendSeparator = false
       sendVisionEvent('solution-clear')
       sendVisionEvent('screenshots-updated', recentScreenshots)
       sendVisionEvent('screenshot-taken', screenshotData)
@@ -1050,12 +1046,6 @@ const callbacks: Record<string, () => void> = {
       recentScreenshots = recentScreenshots.slice(-5) // 限5张
       sendVisionEvent('screenshot-taken', screenshotData)
       sendVisionEvent('screenshots-updated', recentScreenshots)
-      if (!hasAppendSeparator) {
-        sendVisionEvent('solution-chunk', '\n\n---\n\n')
-        hasAppendSeparator = true
-      } else {
-        sendVisionEvent('solution-chunk', '\n\n')
-      }
       sendVisionEvent('ai-loading-start')
       loadingStarted = true
 
@@ -1540,8 +1530,6 @@ ipcMain.handle('sendFollowUpQuestion', async (_event, question: string) => {
   }
   currentStreamContext = streamContext
 
-  // Add a separator before the follow-up response
-  sendVisionEvent('solution-chunk', '\n\n---\n\n')
   sendVisionEvent('ai-loading-start')
 
   let endedNaturally = true

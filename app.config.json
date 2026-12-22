@@ -10,6 +10,7 @@
     "lineHeightStep": 0.1,
     "screenshotsCollapsed": false,
     "moveStep": 200,
+    "windowOpacity": 0.1,
     "opacityStep": 0.05
   },
   "performance": {

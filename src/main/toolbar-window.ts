@@ -1,18 +1,17 @@
 import { join } from 'node:path'
 import { BrowserWindow, screen } from 'electron'
 import { is } from '@electron-toolkit/utils'
+import appConfig from '../../app.config.json'
 
 const TOOLBAR_WIDTH = 520
 const TOOLBAR_HEIGHT = 52
 const TOOLBAR_INSET = 4
-/** Mirrors the renderer's default opacity setting, until the renderer syncs the real one */
-const DEFAULT_OPACITY = 0.8
 
 let toolbarWindow: BrowserWindow | null = null
 let ownerWindow: BrowserWindow | null = null
 /** Whether the renderer wants the toolbar on screen (main page + enabled in settings) */
 let isToolbarWanted = false
-let toolbarOpacity = DEFAULT_OPACITY
+let toolbarOpacity = appConfig.interface.windowOpacity
 
 /**
  * Click-through alternative to the global shortcuts: a small always-on-top
@@ -23,6 +22,7 @@ export function createToolbarWindow(parent: BrowserWindow): void {
     width: TOOLBAR_WIDTH,
     height: TOOLBAR_HEIGHT,
     frame: false,
+    resizable: false,
     title: '',
     transparent: true,
     hasShadow: false,
@@ -49,8 +49,19 @@ export function createToolbarWindow(parent: BrowserWindow): void {
   toolbarWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
   toolbarWindow.setContentProtection(true)
 
-  parent.on('move', syncToolbarBounds)
-  parent.on('resize', syncToolbarBounds)
+  let resizing = false
+  const syncToolbarPositionUnlessResizing = () => {
+    if (!resizing) syncToolbarPosition()
+  }
+  parent.on('will-resize', (event) => {
+    if (!event.defaultPrevented) resizing = true
+  })
+  parent.on('resized', () => {
+    resizing = false
+    syncToolbarPosition()
+  })
+  parent.on('move', syncToolbarPositionUnlessResizing)
+  parent.on('resize', syncToolbarPositionUnlessResizing)
   parent.on('show', showToolbar)
   parent.on('hide', hideToolbar)
   parent.on('closed', () => {
@@ -67,18 +78,19 @@ export function createToolbarWindow(parent: BrowserWindow): void {
 }
 
 /** Park the toolbar right above the main window, kept inside the current display */
-function syncToolbarBounds(): void {
+function syncToolbarPosition(): void {
   if (!toolbarWindow || toolbarWindow.isDestroyed()) return
   if (!ownerWindow || ownerWindow.isDestroyed()) return
 
   const mainBounds = ownerWindow.getBounds()
   const workArea = screen.getDisplayMatching(mainBounds).workArea
-  toolbarWindow.setBounds({
-    x: Math.min(Math.max(mainBounds.x, workArea.x), workArea.x + workArea.width - TOOLBAR_WIDTH),
-    y: Math.max(workArea.y, mainBounds.y - TOOLBAR_HEIGHT - TOOLBAR_INSET),
-    width: TOOLBAR_WIDTH,
-    height: TOOLBAR_HEIGHT
-  })
+  const x = Math.max(
+    workArea.x,
+    Math.min(mainBounds.x, workArea.x + workArea.width - TOOLBAR_WIDTH)
+  )
+  const y = Math.max(workArea.y, mainBounds.y - TOOLBAR_HEIGHT - TOOLBAR_INSET)
+  const [currentX, currentY] = toolbarWindow.getPosition()
+  if (x !== currentX || y !== currentY) toolbarWindow.setPosition(x, y)
 }
 
 /** Show the toolbar only if the renderer asked for it and the main window is on screen */
@@ -87,8 +99,8 @@ export function showToolbar(): void {
   if (!toolbarWindow || toolbarWindow.isDestroyed()) return
   if (!ownerWindow || ownerWindow.isDestroyed() || !ownerWindow.isVisible()) return
 
-  syncToolbarBounds()
-  toolbarWindow.showInactive()
+  syncToolbarPosition()
+  if (!toolbarWindow.isVisible()) toolbarWindow.showInactive()
 }
 
 export function hideToolbar(): void {

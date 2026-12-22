@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Pointer, PointerOff, OctagonX, MessageCircle } from 'lucide-react'
 import { useSolutionStore } from '@/lib/store/solution'
 import { useShortcutsStore } from '@/lib/store/shortcuts'
@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogTitle, DialogContent, DialogFooter } from '@/components/ui/dialog'
 import { Textarea } from '@/components/ui/textarea'
 
-export function AppStatusBar() {
+export function AppStatusBar({ children }: { children: ReactNode }) {
   const {
     isLoading: isReceivingSolution,
     setIsLoading,
@@ -54,47 +54,25 @@ export function AppStatusBar() {
   const hasActiveConversation = screenshotData && solutionChunks.length > 0
 
   return (
-    <div className="screenshot-status flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-white/10 px-4 py-2 text-neutral-200">
-      <div>
-        {isReceivingSolution ? (
-          <div className="flex items-center space-x-2">
-            <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-r-2 border-[currentColor]"></div>
-            <span className="text-sm">正在生成...</span>
-            <div className="flex justify-center">
-              <Button
-                variant="secondary"
-                className="h-8 px-4 text-base shadow-lg pointer-events-auto"
-                onClick={handleStop}
-              >
-                <OctagonX className="w-4 h-4" />
-                停止生成
-                <ShortcutRenderer
-                  shortcut={shortcuts.stopSolutionStream.key}
-                  className="inline-block border bg-transparent py-0 px-1"
-                />
-              </Button>
-            </div>
-          </div>
-        ) : hasActiveConversation ? (
-          <div className="flex items-center space-x-2 pointer-events-none opacity-50 text-sm gap-1">
-            <span>
+    <div className="screenshot-status flex shrink-0 flex-wrap items-center gap-2 border-t border-white/10 px-3 py-1 text-neutral-200">
+      {children}
+      {isReceivingSolution && (
+        <div className="flex items-center space-x-2">
+          <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-r-2 border-[currentColor]"></div>
+          <span className="text-sm">正在生成...</span>
+          <div className="flex justify-center">
+            <Button variant="secondary" className="h-7 px-2 text-xs" onClick={handleStop}>
+              <OctagonX className="w-4 h-4" />
+              停止生成
               <ShortcutRenderer
-                shortcut={shortcuts.appendScreenshot.key}
-                className="inline-block scale-75 text-xs border border-current bg-transparent py-0 px-1 ml-1"
+                shortcut={shortcuts.stopSolutionStream.key}
+                className="inline-block border bg-transparent py-0 px-1"
               />
-              追加截图
-            </span>
-            <span>
-              <ShortcutRenderer
-                shortcut={shortcuts.takeScreenshot.key}
-                className="inline-block scale-75 text-xs border border-current bg-transparent py-0 px-1"
-              />
-              新开对话
-            </span>
+            </Button>
           </div>
-        ) : null}
-      </div>
-      <div className="flex items-center space-x-4 select-none">
+        </div>
+      )}
+      <div className="ml-auto flex items-center gap-2 select-none">
         {/* Follow-up Question Button */}
         {hasActiveConversation && !isReceivingSolution && (
           <Button

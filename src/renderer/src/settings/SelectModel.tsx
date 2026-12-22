@@ -1,7 +1,9 @@
-import { useState, useMemo } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { toast } from 'sonner'
+import type { ModelListInput } from '../../../preload/contracts'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
-import { ChevronsUpDown, Check, Plus, X } from 'lucide-react'
+import { ChevronsUpDown, Check, Download, LoaderCircle, Plus, X } from 'lucide-react'
 import { useSettingsStore } from '@/lib/store/settings'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import {
@@ -22,6 +24,7 @@ const defaultModels = [
 ]
 
 export function SelectModel({
+  connection,
   value,
   onChange,
   disabled,
@@ -30,6 +33,7 @@ export function SelectModel({
   customModelValues,
   onCustomModelsChange
 }: {
+  connection?: ModelListInput
   value?: string
   onChange?: (value: string) => void
   disabled?: boolean
@@ -40,14 +44,52 @@ export function SelectModel({
 }) {
   const [open, setOpen] = useState(false)
   const [searchValue, setSearchValue] = useState('')
+  const [remoteModels, setRemoteModels] = useState<string[]>([])
+  const [loading, setLoading] = useState(false)
+  const request = useRef(0)
   const { customModels: storedCustomModels, updateSetting } = useSettingsStore()
   const customModels = customModelValues ?? storedCustomModels
+
+  // Drop stale responses when a connection is edited or another profile is selected.
+  useEffect(() => {
+    setRemoteModels([])
+    setLoading(false)
+    return () => {
+      request.current++
+    }
+  }, [connection?.apiBaseURL, connection?.apiKey, connection?.apiProtocol])
+
+  const fetchModels = async () => {
+    if (!connection || loading) return
+    if (!connection.apiBaseURL.trim() || !connection.apiKey.trim()) {
+      toast.error('请先填写 API Base URL 和 API Key')
+      return
+    }
+    const id = ++request.current
+    setLoading(true)
+    try {
+      const result = await window.api.listModels(connection)
+      if (id !== request.current) return
+      if (!result.ok) {
+        toast.error(result.error)
+        return
+      }
+      setRemoteModels(result.models)
+      setSearchValue('')
+      setOpen(true)
+    } catch {
+      if (id === request.current) toast.error('获取模型列表失败，请稍后重试或手动添加')
+    } finally {
+      if (id === request.current) setLoading(false)
+    }
+  }
 
   const models = useMemo(() => {
     const customItems = customModels.map((m) => ({ value: m, label: m, isCustom: true }))
     const defaultItems = presetModels.map((m) => ({ ...m, isCustom: false }))
-    return [...customItems, ...defaultItems]
-  }, [customModels, presetModels])
+    const ids = new Set(remoteModels)
+    return [...customItems, ...defaultItems].filter((item) => !ids.has(item.value))
+  }, [customModels, presetModels, remoteModels])
 
   const updateCustomModels = (models: string[]) => {
     if (onCustomModelsChange) {
@@ -60,7 +102,7 @@ export function SelectModel({
   const addCustomModel = (newModel: string) => {
     const newValue = newModel.trim()
     if (!newValue) return
-    const exists = models.some((m) => m.value === newValue)
+    const exists = remoteModels.includes(newValue) || models.some((m) => m.value === newValue)
     if (exists) {
       onChange?.(newValue)
       setOpen(false)
@@ -80,11 +122,20 @@ export function SelectModel({
     }
   }
 
-  const filtered = models.filter((m) => m.label.toLowerCase().includes(searchValue.toLowerCase()))
+  const query = searchValue.trim().toLowerCase()
+  const filtered = models.filter((m) => m.label.toLowerCase().includes(query))
+  const matches = remoteModels.filter((id) => id.toLowerCase().includes(query))
   const showCreate =
-    searchValue && !filtered.some((m) => m.label.toLowerCase() === searchValue.toLowerCase())
+    query &&
+    !matches.some((id) => id.toLowerCase() === query) &&
+    !filtered.some((m) => m.label.toLowerCase() === query)
+  const select = (id: string) => {
+    onChange?.(id)
+    setSearchValue('')
+    setOpen(false)
+  }
 
-  return (
+  const picker = (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <Button
@@ -94,33 +145,39 @@ export function SelectModel({
           disabled={disabled}
           className={cn('w-60 justify-between', className)}
         >
-          {value ? (models.find((m) => m.value === value)?.label ?? value) : '选择模型...'}
+          <span className="truncate">
+            {value ? (models.find((m) => m.value === value)?.label ?? value) : '选择模型...'}
+          </span>
           <ChevronsUpDown className="opacity-50" />
         </Button>
       </PopoverTrigger>
-      <PopoverContent className="w-60 p-0">
-        <Command>
+      <PopoverContent align="end" className="w-80 max-w-[calc(100vw-24px)] p-0">
+        <Command shouldFilter={false}>
           <CommandInput
-            placeholder="输入以搜索或创建..."
+            placeholder="搜索模型或输入完整模型 ID"
             className="h-9"
             value={searchValue}
             onValueChange={setSearchValue}
           />
-          <CommandList>
+          <CommandList className="max-h-[min(300px,calc(var(--radix-popover-content-available-height)-48px))]">
             <CommandEmpty>未找到结果</CommandEmpty>
-            <CommandGroup>
+            {matches.length > 0 && (
+              <CommandGroup heading={`当前接口 · ${matches.length} 个模型`}>
+                {matches.map((id) => (
+                  <CommandItem key={id} value={id} onSelect={() => select(id)}>
+                    <span className="break-all">{id}</span>
+                    {value === id && <Check className="ml-auto" />}
+                  </CommandItem>
+                ))}
+              </CommandGroup>
+            )}
+            <CommandGroup
+              heading={remoteModels.length && filtered.length ? '手动添加和预设' : undefined}
+            >
               {filtered.map((m) => (
                 <div key={m.value} className="group flex">
-                  <CommandItem
-                    value={m.value}
-                    onSelect={(current) => {
-                      onChange?.(current === value ? '' : current)
-                      setSearchValue('')
-                      setOpen(false)
-                    }}
-                    className="flex-1"
-                  >
-                    {m.label}
+                  <CommandItem value={m.value} onSelect={() => select(m.value)} className="flex-1">
+                    <span className="break-all">{m.label}</span>
                     <Check
                       className={cn('ml-auto', value === m.value ? 'opacity-100' : 'opacity-0')}
                     />
@@ -144,7 +201,7 @@ export function SelectModel({
                   className="!text-blue-600"
                 >
                   <Plus className="mr-2 h-4 w-4" />
-                  创建 “{searchValue}”
+                  手动添加 “{searchValue}”
                 </CommandItem>
               )}
             </CommandGroup>
@@ -152,5 +209,35 @@ export function SelectModel({
         </Command>
       </PopoverContent>
     </Popover>
+  )
+
+  if (!connection) return picker
+  return (
+    <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-2">
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        disabled={loading || disabled}
+        onClick={() => void fetchModels()}
+      >
+        {loading ? <LoaderCircle className="animate-spin" /> : <Download />}
+        {loading ? '获取中…' : '获取模型列表'}
+      </Button>
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        disabled={disabled}
+        onClick={() => {
+          setSearchValue('')
+          setOpen(true)
+        }}
+      >
+        <Plus />
+        手动添加
+      </Button>
+      {picker}
+    </div>
   )
 }

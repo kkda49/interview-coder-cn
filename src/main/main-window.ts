@@ -1,16 +1,38 @@
+import { readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { shell, BrowserWindow } from 'electron'
+import { app, shell, BrowserWindow, type Size } from 'electron'
 import { is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
 import { createToolbarWindow } from './toolbar-window'
 import { applyContentProtection } from './content-protection'
 import { attachChoiceMode } from './choice-mode'
 
+const defaultSize = { width: 900, height: 670 }
+
+function readWindowSize(path: string): Size {
+  try {
+    const { width, height } = JSON.parse(readFileSync(path, 'utf8'))
+    if (
+      Number.isInteger(width) &&
+      Number.isInteger(height) &&
+      width > 0 &&
+      height > 0 &&
+      width <= 0x7fffffff &&
+      height <= 0x7fffffff
+    ) {
+      return { width, height }
+    }
+  } catch {
+    // The file may not exist on first launch or may be malformed.
+  }
+  return defaultSize
+}
+
 export function createWindow(): void {
+  const sizePath = join(app.getPath('userData'), 'main-window-size.json')
   // Create the browser window.
   const mainWindow = new BrowserWindow({
-    width: 900,
-    height: 670,
+    ...readWindowSize(sizePath),
     title: '',
     frame: false,
     transparent: true,
@@ -29,7 +51,16 @@ export function createWindow(): void {
 
   // Store reference to mainWindow globally
   global.mainWindow = mainWindow
-  attachChoiceMode(mainWindow)
+  const getMainWindowSize = attachChoiceMode(mainWindow)
+  mainWindow.on('close', () => {
+    const size = getMainWindowSize()
+    try {
+      writeFileSync(`${sizePath}.tmp`, JSON.stringify(size), 'utf8')
+      renameSync(`${sizePath}.tmp`, sizePath)
+    } catch (error) {
+      console.warn('Could not save the main window size:', error)
+    }
+  })
   applyContentProtection(mainWindow)
   // The toolbar follows the main window's position and visibility on its own
   createToolbarWindow(mainWindow)

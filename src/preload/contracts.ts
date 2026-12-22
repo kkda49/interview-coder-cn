@@ -6,10 +6,15 @@ export function getApiEndpoint(baseURL: string, protocol: ApiProtocol): string {
   return baseURL.trim().replace(/\/+$/, '') + appConfig.protocolPaths[protocol]
 }
 
-export type ModelDiagnosticInput = {
+export type ModelListInput = {
   apiBaseURL: string
   apiKey: string
   apiProtocol: ApiProtocol
+}
+
+export type ModelListResult = { ok: true; models: string[] } | { ok: false; error: string }
+
+export type ModelDiagnosticInput = ModelListInput & {
   model: string
   thinkingLevel: ThinkingLevel
   kind: 'text' | 'image' | 'stream'
@@ -61,6 +66,7 @@ export type LocalDirectory = {
 export type ConversationView = ConversationSummary & {
   chatMessages: SavedChatMessage[]
   visionText: string
+  visionBreaks: [number, number][]
   visionStatus: 'idle' | 'streaming' | 'complete' | 'stopped' | 'error'
   visionError: string | null
   screenshots: string[]

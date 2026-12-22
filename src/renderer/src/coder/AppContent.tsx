@@ -1,5 +1,7 @@
-import { useEffect, useMemo, useState } from 'react'
-import { Check, ChevronDown, ChevronRight, Copy, Image } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useAnswerFit } from './useAnswerFit'
+import { ArrowUp, Check, Copy, History, Image } from 'lucide-react'
+import { AppStatusBar } from './AppStatusBar'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { useSettingsStore } from '@/lib/store/settings'
 import { createStreamBatch } from '@/lib/stream-batch'
@@ -11,7 +13,7 @@ import { KnowledgeSources } from '@/components/KnowledgeSources'
 import { useKnowledgeStore } from '@/lib/store/knowledge'
 import { toast } from 'sonner'
 
-const SCROLL_OFFSET = 120
+const PAGE_OVERLAP = 32
 
 export function AppContent() {
   const {
@@ -19,6 +21,9 @@ export function AppContent() {
     recentScreenshots,
     setRecentScreenshots,
     solutionChunks,
+    startAnswer,
+    isLoading,
+    autoFit,
     errorMessage,
     setScreenshotData,
     setIsLoading,
@@ -29,16 +34,26 @@ export function AppContent() {
 
   const [preview, setPreview] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
-  const { screenshotsCollapsed, updateSetting } = useSettingsStore()
+  const { screenshotsCollapsed, readerFontSize, readerLineHeight } = useSettingsStore()
+  const [currentAnswer = '', ...olderAnswers] = solutionChunks
+  const latestScreenshot = screenshotData ?? recentScreenshots.at(-1)
+  const contentRef = useRef<HTMLDivElement>(null)
+  const answerRef = useRef<HTMLDivElement>(null)
+  const historyRef = useRef<HTMLDivElement>(null)
+  useAnswerFit(contentRef, answerRef, {
+    enabled: autoFit && Boolean(currentAnswer) && !errorMessage,
+    readerFontSize,
+    readerLineHeight,
+    isLoading
+  })
   const batch = useMemo(() => createStreamBatch(addSolutionChunk), [addSolutionChunk])
   const visionContext = useKnowledgeStore((state) => state.visionContext)
   const clearVisionContext = useKnowledgeStore((state) => state.clearVisionContext)
 
   const copySolution = async () => {
-    const solution = solutionChunks.join('').trim()
-    if (!solution) return
+    if (!currentAnswer.trim()) return
     try {
-      await window.api.writeClipboardText(solution)
+      await window.api.writeClipboardText(currentAnswer.trim())
       setCopied(true)
       window.setTimeout(() => setCopied(false), 1500)
     } catch (error) {
@@ -47,7 +62,16 @@ export function AppContent() {
   }
 
   useEffect(() => {
-    window.addEventListener('conversation-restored', batch.clear)
+    const resetView = () => {
+      contentRef.current?.scrollTo({ top: 0, behavior: 'instant' })
+      setCopied(false)
+      setPreview(null)
+    }
+    const restore = () => {
+      batch.clear()
+      resetView()
+    }
+    window.addEventListener('conversation-restored', restore)
     // Listen for screenshot events (latest)
     window.api.onScreenshotTaken((data: string) => {
       setScreenshotData(data)
@@ -60,7 +84,7 @@ export function AppContent() {
 
     // New session clear (pictures + answers)
     window.api.onSolutionClear(() => {
-      batch.clear()
+      restore()
       clearSolution()
       setRecentScreenshots([])
       setScreenshotData(null)
@@ -75,8 +99,9 @@ export function AppContent() {
 
     // AI loading
     window.api.onAiLoadingStart(() => {
-      setIsLoading(true)
-      setErrorMessage(null) // Clear error when new request starts
+      batch.flush()
+      startAnswer()
+      resetView()
     })
     window.api.onAiLoadingEnd(() => {
       batch.flush()
@@ -86,7 +111,7 @@ export function AppContent() {
     // Cleanup listeners on unmount
     return () => {
       batch.clear()
-      window.removeEventListener('conversation-restored', batch.clear)
+      window.removeEventListener('conversation-restored', restore)
       window.api.removeScreenshotListener()
       window.api.removeScreenshotsUpdatedListener()
       window.api.removeSolutionChunkListener()
@@ -97,6 +122,7 @@ export function AppContent() {
   }, [
     setScreenshotData,
     clearSolution,
+    startAnswer,
     setIsLoading,
     addSolutionChunk,
     setErrorMessage,
@@ -127,124 +153,137 @@ export function AppContent() {
   }, [setIsLoading, setErrorMessage, batch])
 
   useEffect(() => {
-    window.api.onScrollPageUp(() => {
-      const container = document.getElementById('app-content')
+    const page = (direction: number) => {
+      const container = contentRef.current
       if (!container) return
-      container.scrollTo({
-        top: container.scrollTop - window.innerHeight + SCROLL_OFFSET,
+      container.scrollBy({
+        top: direction * Math.max(1, container.clientHeight - PAGE_OVERLAP),
         behavior: 'smooth'
       })
-    })
+    }
+    window.api.onScrollPageUp(() => page(-1))
+    window.api.onScrollPageDown(() => page(1))
     return () => {
       window.api.removeScrollPageUpListener()
-    }
-  }, [])
-
-  useEffect(() => {
-    window.api.onScrollPageDown(() => {
-      const container = document.getElementById('app-content')
-      if (!container) return
-      container.scrollTo({
-        top: container.scrollTop + window.innerHeight - SCROLL_OFFSET,
-        behavior: 'smooth'
-      })
-    })
-    return () => {
       window.api.removeScrollPageDownListener()
     }
   }, [])
 
   return (
-    <div id="app-content" className="px-6 py-4">
-      {/* Error Banner */}
-      {errorMessage && (
-        <div className="mb-4 p-3 bg-red-500/20 border border-red-500/50 rounded-lg flex items-start gap-3">
-          <svg
-            className="w-5 h-5 text-red-400 flex-shrink-0 mt-0.5"
-            fill="none"
-            stroke="currentColor"
-            viewBox="0 0 24 24"
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth={2}
-              d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
-            />
-          </svg>
-          <div className="flex-1 min-w-0">
-            <p className="text-red-400 font-medium text-sm">API 调用失败</p>
-            <p className="text-red-300/80 text-sm mt-0.5 break-words">{errorMessage}</p>
-          </div>
-          <button
-            onClick={() => setErrorMessage(null)}
-            className="text-red-400/80 hover:text-red-300 flex-shrink-0"
-            aria-label="关闭错误提示"
-          >
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+    <>
+      <div id="app-content" ref={contentRef} className="px-6 py-4">
+        {/* Error Banner */}
+        {errorMessage && (
+          <div className="mb-4 p-3 bg-red-500/20 border border-red-500/50 rounded-lg flex items-start gap-3">
+            <svg
+              className="w-5 h-5 text-red-400 flex-shrink-0 mt-0.5"
+              fill="none"
+              stroke="currentColor"
+              viewBox="0 0 24 24"
+            >
               <path
                 strokeLinecap="round"
                 strokeLinejoin="round"
                 strokeWidth={2}
-                d="M6 18L18 6M6 6l12 12"
+                d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
               />
             </svg>
-          </button>
-        </div>
-      )}
+            <div className="flex-1 min-w-0">
+              <p className="text-red-400 font-medium text-sm">API 调用失败</p>
+              <p className="text-red-300/80 text-sm mt-0.5 break-words">{errorMessage}</p>
+            </div>
+            <button
+              onClick={() => setErrorMessage(null)}
+              className="text-red-400/80 hover:text-red-300 flex-shrink-0"
+              aria-label="关闭错误提示"
+            >
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth={2}
+                  d="M6 18L18 6M6 6l12 12"
+                />
+              </svg>
+            </button>
+          </div>
+        )}
 
-      {/* Screenshot Gallery */}
-      {(recentScreenshots.length > 0 || screenshotData) && (
-        <button
-          type="button"
-          className="mb-2 flex items-center gap-2 text-xs text-neutral-300"
-          aria-expanded={!screenshotsCollapsed}
-          onClick={() => updateSetting('screenshotsCollapsed', !screenshotsCollapsed)}
-        >
-          {screenshotsCollapsed ? (
-            <ChevronRight className="size-3.5" />
-          ) : (
-            <ChevronDown className="size-3.5" />
-          )}
-          <Image className="size-3.5" />
-          截图 {recentScreenshots.length || 1}
-        </button>
-      )}
-      {!screenshotsCollapsed && (
-        <>
-          {recentScreenshots.length > 0 ? (
-            <div className="mb-4 flex gap-2 overflow-x-auto pb-2">
-              {recentScreenshots.map((data, index) => (
-                <button
-                  type="button"
-                  key={index}
-                  className="shrink-0"
-                  aria-label={`查看第 ${index + 1} 张截图`}
-                  onClick={() => setPreview(data)}
-                >
-                  <img
-                    key={index}
-                    src={`data:image/png;base64,${data}`}
-                    alt={`Screenshot ${index + 1}`}
-                    className="h-20 w-32 object-contain border border-white/15 rounded bg-black/20"
-                  />
-                </button>
-              ))}
+        <div className={olderAnswers.length ? 'answer-page' : undefined}>
+          <div ref={answerRef} className="current-answer">
+            <MarkdownRenderer>{currentAnswer}</MarkdownRenderer>
+          </div>
+          {isLoading && !currentAnswer && (
+            <div role="status" className="text-xs text-neutral-400">
+              正在生成…
             </div>
-          ) : screenshotData ? (
-            <div className="mb-4">
+          )}
+        </div>
+        {!latestScreenshot && !solutionChunks.length && !errorMessage && !isLoading && (
+          <ShortcutTip />
+        )}
+        {olderAnswers.length > 0 && (
+          <div ref={historyRef} className="answer-history">
+            <button
+              type="button"
+              className="flex items-center gap-1 text-xs text-neutral-400 hover:text-white"
+              onClick={() => contentRef.current?.scrollTo({ top: 0 })}
+            >
+              <ArrowUp className="size-3.5" />
+              回到最新回答
+            </button>
+            {olderAnswers.map((answer, index) => (
+              <div key={olderAnswers.length - index} className="mt-3 border-t border-white/15 pt-3">
+                <MarkdownRenderer>{answer}</MarkdownRenderer>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+      <AppStatusBar>
+        <KnowledgeSources context={visionContext} />
+        {latestScreenshot && (
+          <button
+            type="button"
+            className="flex items-center gap-1.5 rounded px-1.5 py-1 text-xs hover:bg-white/10"
+            aria-label="查看最新截图"
+            onClick={() => setPreview(latestScreenshot)}
+          >
+            {screenshotsCollapsed ? (
+              <Image className="size-3.5" />
+            ) : (
               <img
-                src={`data:image/png;base64,${screenshotData}`}
-                alt="Screenshot"
-                className="w-40 h-auto border border-gray-600 rounded-lg shadow-lg"
+                src={`data:image/png;base64,${latestScreenshot}`}
+                alt=""
+                className="h-6 w-10 rounded-sm object-contain bg-black/20"
               />
-            </div>
-          ) : (
-            <ShortcutTip />
-          )}
-        </>
-      )}
-      {screenshotsCollapsed && !screenshotData && <ShortcutTip />}
+            )}
+            最新截图
+          </button>
+        )}
+        {olderAnswers.length > 0 && (
+          <button
+            type="button"
+            className="flex items-center gap-1.5 rounded px-1.5 py-1 text-xs hover:bg-white/10"
+            onClick={() => historyRef.current?.scrollIntoView({ block: 'start' })}
+          >
+            <History className="size-3.5" />
+            之前的回答
+          </button>
+        )}
+        {currentAnswer.trim() && (
+          <button
+            type="button"
+            className="inline-flex h-7 items-center gap-1.5 rounded px-1.5 text-xs hover:bg-white/10"
+            onClick={() => void copySolution()}
+            aria-label={copied ? '已复制回答' : '复制回答'}
+            data-tooltip={copied ? '已复制回答' : '复制最新回答'}
+          >
+            {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+            {copied ? '已复制' : '复制'}
+          </button>
+        )}
+      </AppStatusBar>
       <Dialog
         open={preview !== null}
         onOpenChange={(open) => {
@@ -262,24 +301,7 @@ export function AppContent() {
           )}
         </DialogContent>
       </Dialog>
-
-      {/* Solution Display */}
-      <KnowledgeSources context={visionContext} className="mb-2" />
-      {solutionChunks.join('').trim() && (
-        <div className="mb-1 flex justify-end">
-          <button
-            type="button"
-            className="inline-flex size-7 items-center justify-center rounded text-neutral-300/70 hover:bg-white/10 hover:text-white"
-            onClick={() => void copySolution()}
-            aria-label={copied ? '已复制回答' : '复制回答'}
-            data-tooltip={copied ? '已复制回答' : '复制回答'}
-          >
-            {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
-          </button>
-        </div>
-      )}
-      <MarkdownRenderer>{solutionChunks.join('')}</MarkdownRenderer>
-    </div>
+    </>
   )
 }
 
