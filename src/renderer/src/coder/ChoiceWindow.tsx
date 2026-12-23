@@ -13,7 +13,7 @@ import { useReaderShortcuts } from './useReaderShortcuts'
 export function ChoiceLauncher() {
   const navigate = useNavigate()
 
-  function enterChoice() {
+  async function enterChoice() {
     const speech = useTranscriptionStore.getState()
     if (useSolutionStore.getState().isLoading || useChatStore.getState().isLoading) {
       toast.info('请先停止生成，再进入选项小窗。')
@@ -23,7 +23,15 @@ export function ChoiceLauncher() {
       toast.info('请先暂停语音转录，等转录结束后再进入选项小窗。')
       return
     }
-    if (!useSettingsStore.getState().apiKey.trim()) {
+    const settings = useSettingsStore.getState()
+    if (settings.screenshotProvider === 'codex') {
+      const account = await window.api.getCodexLoginStatus().catch(() => null)
+      if (account?.state !== 'signed-in') {
+        toast.info('请先在截图模型中使用 ChatGPT 登录。')
+        navigate('/settings')
+        return
+      }
+    } else if (!settings.apiKey.trim()) {
       toast.info('请先配置截图模型。')
       navigate('/settings')
       return
@@ -38,7 +46,7 @@ export function ChoiceLauncher() {
       size="sm"
       className="actions choice-launcher h-7 gap-1.5 px-2 text-xs"
       aria-label="选项小窗"
-      onClick={enterChoice}
+      onClick={() => void enterChoice()}
     >
       <Minimize2 className="size-3.5" />
       <span>选项小窗</span>

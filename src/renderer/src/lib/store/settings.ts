@@ -9,15 +9,19 @@ import {
   DEEPSEEK_API_BASE_URL,
   DEEPSEEK_DEFAULT_MODEL,
   DEFAULT_CHAT_SYSTEM_PROMPT,
+  DEFAULT_CODEX_MODEL_SELECTION,
   DEFAULT_DASHSCOPE_ASR_MODEL,
   DEFAULT_DASHSCOPE_ASR_WS_URL,
   DEFAULT_VOLCENGINE_ASR_MODEL,
   DEFAULT_VOLCENGINE_ASR_RESOURCE_ID,
   DEFAULT_VOLCENGINE_ASR_WS_URL,
   normalizeThinkingLevelForModel,
+  normalizeAutoReplyDelay,
   THINKING_LEVELS,
   type ApiProtocol,
   type ChatProvider,
+  type CodexModelSelection,
+  type ScreenshotProvider,
   type ThinkingLevel,
   type TranscriptionAudioSource,
   type TranscriptionProvider
@@ -131,12 +135,17 @@ function normalizeThinkingLevels(value: unknown): Record<string, ThinkingLevel> 
 
 export interface Settings {
   apiProfiles: ApiProfiles
+  transcriptionCustomOptions: Partial<
+    Record<TranscriptionProvider | 'volcengine-resource', string[]>
+  >
   readerFontSize: number
   readerLineHeight: number
   screenshotsCollapsed: boolean
   knowledgeQueryRewrite: boolean
   requestHistoryTurns: number
   // theme: 'light' | 'dark'an
+  screenshotProvider: ScreenshotProvider
+  screenshotCodexModel: CodexModelSelection
   apiProtocol: ApiProtocol
   apiBaseURL: string
   apiKey: string
@@ -147,6 +156,7 @@ export interface Settings {
   customPrompt: string
 
   chatProvider: ChatProvider
+  chatCodexModel: CodexModelSelection
   chatApiProtocol: ApiProtocol
   chatApiBaseURL: string
   chatApiKey: string
@@ -174,6 +184,7 @@ export interface Settings {
 
   transcriptionAudioSource: TranscriptionAudioSource
   transcriptionAutoReply: boolean
+  transcriptionAutoReplyDelayMs: number
   transcriptionProvider: TranscriptionProvider
   dashscopeApiKey: string
   dashscopeAsrModel: string
@@ -204,11 +215,14 @@ interface SettingsStore extends Settings {
 
 const defaultSettings: Settings = {
   apiProfiles: {},
+  transcriptionCustomOptions: {},
   readerFontSize: appConfig.interface.fontSize,
   readerLineHeight: appConfig.interface.lineHeight,
   screenshotsCollapsed: appConfig.interface.screenshotsCollapsed,
   knowledgeQueryRewrite: appConfig.performance.knowledgeQueryRewrite,
   requestHistoryTurns: appConfig.performance.requestHistoryTurns,
+  screenshotProvider: 'api',
+  screenshotCodexModel: DEFAULT_CODEX_MODEL_SELECTION,
   apiProtocol: 'chat-completions',
   apiBaseURL: '',
   apiKey: '',
@@ -218,6 +232,7 @@ const defaultSettings: Settings = {
   customModels: [],
   customPrompt: PRESET_SCENE_PROMPTS[CODING_SCENE_ID],
   chatProvider: 'deepseek',
+  chatCodexModel: DEFAULT_CODEX_MODEL_SELECTION,
   chatApiProtocol: 'chat-completions',
   chatApiBaseURL: DEEPSEEK_API_BASE_URL,
   chatApiKey: '',
@@ -241,6 +256,7 @@ const defaultSettings: Settings = {
 
   transcriptionAudioSource: 'system',
   transcriptionAutoReply: false,
+  transcriptionAutoReplyDelayMs: appConfig.transcription.autoReplyMergeMs,
   transcriptionProvider: 'dashscope',
   dashscopeApiKey: '',
   dashscopeAsrModel: DEFAULT_DASHSCOPE_ASR_MODEL,
@@ -429,6 +445,10 @@ export const useSettingsStore = create<SettingsStore>()(
           state.transcriptionAudioSource = 'system'
         }
         state.transcriptionAutoReply = state.transcriptionAutoReply === true
+        state.transcriptionAutoReplyDelayMs = normalizeAutoReplyDelay(
+          state.transcriptionAutoReplyDelayMs,
+          current.transcriptionAutoReplyDelayMs
+        )
         state.customPrompt = composeCustomPrompt(state.scenes, state.activeSceneId)
         return state
       }

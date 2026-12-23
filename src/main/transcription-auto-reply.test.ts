@@ -1,5 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
-import { AUTO_REPLY_MAX_BATCHES, TranscriptionAutoReplyQueue } from './transcription-auto-reply'
+import {
+  AUTO_REPLY_MAX_BATCHES,
+  AUTO_REPLY_MERGE_DELAY_MS,
+  TranscriptionAutoReplyQueue
+} from './transcription-auto-reply'
 
 describe('TranscriptionAutoReplyQueue', () => {
   it('merges speech received within the debounce window', () => {
@@ -7,9 +11,9 @@ describe('TranscriptionAutoReplyQueue', () => {
     const onReady = vi.fn()
     const queue = new TranscriptionAutoReplyQueue(onReady)
 
-    expect(queue.add('第一句')).toBe(true)
+    expect(queue.add('第一句', 800)).toBe(true)
     vi.advanceTimersByTime(400)
-    expect(queue.add('第二句')).toBe(true)
+    expect(queue.add('第二句', 800)).toBe(true)
     vi.advanceTimersByTime(799)
     expect(onReady).not.toHaveBeenCalled()
 
@@ -27,9 +31,9 @@ describe('TranscriptionAutoReplyQueue', () => {
     const queue = new TranscriptionAutoReplyQueue(vi.fn())
 
     queue.add('先问的问题')
-    vi.advanceTimersByTime(800)
+    vi.advanceTimersByTime(AUTO_REPLY_MERGE_DELAY_MS)
     queue.add('后问的问题')
-    vi.advanceTimersByTime(800)
+    vi.advanceTimersByTime(AUTO_REPLY_MERGE_DELAY_MS)
 
     expect(queue.removeFirst()).toBe('先问的问题')
     expect(queue.removeFirst()).toBe('后问的问题')
@@ -56,10 +60,29 @@ describe('TranscriptionAutoReplyQueue', () => {
 
     queue.add('不会发送的问题')
     queue.clear()
-    vi.advanceTimersByTime(800)
+    vi.advanceTimersByTime(AUTO_REPLY_MERGE_DELAY_MS)
 
     expect(onReady).not.toHaveBeenCalled()
     expect(queue.peek()).toBeNull()
     vi.useRealTimers()
+  })
+
+  it('uses the configured waiting time before making a question ready to send', () => {
+    vi.useFakeTimers()
+    try {
+      const onReady = vi.fn()
+      const queue = new TranscriptionAutoReplyQueue(onReady)
+      queue.add('长停顿的问题', 3000)
+      vi.advanceTimersByTime(2999)
+      expect(onReady).not.toHaveBeenCalled()
+      vi.advanceTimersByTime(1)
+      expect(queue.removeFirst()).toBe('长停顿的问题')
+
+      queue.add('立即发送的问题', 0)
+      vi.advanceTimersByTime(0)
+      expect(queue.removeFirst()).toBe('立即发送的问题')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

@@ -8,7 +8,15 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogTitle, DialogContent, DialogFooter } from '@/components/ui/dialog'
 import { Textarea } from '@/components/ui/textarea'
 
-export function AppStatusBar({ children }: { children: ReactNode }) {
+export function AppStatusBar({
+  children,
+  onFollowUp,
+  atTop = false
+}: {
+  children: ReactNode
+  onFollowUp?: () => void
+  atTop?: boolean
+}) {
   const {
     isLoading: isReceivingSolution,
     setIsLoading,
@@ -43,6 +51,7 @@ export function AppStatusBar({ children }: { children: ReactNode }) {
     setQuestionInput('')
 
     try {
+      onFollowUp?.()
       await window.api.sendFollowUpQuestion(question)
     } catch (error) {
       console.error('Error sending follow-up question:', error)
@@ -54,19 +63,28 @@ export function AppStatusBar({ children }: { children: ReactNode }) {
   const hasActiveConversation = screenshotData && solutionChunks.length > 0
 
   return (
-    <div className="screenshot-status flex shrink-0 flex-wrap items-center gap-2 border-t border-white/10 px-3 py-1 text-neutral-200">
+    <div
+      className={`screenshot-status flex shrink-0 items-center text-neutral-200 ${
+        atTop ? 'flex-nowrap gap-1' : 'flex-wrap gap-2 border-t border-white/10 px-3 py-1'
+      }`}
+    >
       {children}
       {isReceivingSolution && (
         <div className="flex items-center space-x-2">
           <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-r-2 border-[currentColor]"></div>
-          <span className="text-sm">正在生成...</span>
+          <span className="screenshot-action-label text-sm">正在生成...</span>
           <div className="flex justify-center">
-            <Button variant="secondary" className="h-7 px-2 text-xs" onClick={handleStop}>
+            <Button
+              variant="secondary"
+              className="h-7 px-2 text-xs"
+              onClick={handleStop}
+              aria-label="停止截图生成"
+            >
               <OctagonX className="w-4 h-4" />
-              停止生成
+              <span className="screenshot-action-label">停止生成</span>
               <ShortcutRenderer
                 shortcut={shortcuts.stopSolutionStream.key}
-                className="inline-block border bg-transparent py-0 px-1"
+                className="screenshot-action-label inline-block border bg-transparent py-0 px-1"
               />
             </Button>
           </div>
@@ -80,10 +98,11 @@ export function AppStatusBar({ children }: { children: ReactNode }) {
             size="sm"
             onClick={handleFollowUpClick}
             className="h-7 px-3 text-xs"
+            aria-label="追问问题"
             disabled={isReceivingSolution}
           >
             <MessageCircle className="w-4 h-4 mr-1" />
-            追问问题
+            <span className="screenshot-action-label">追问问题</span>
           </Button>
         )}
         {/* Mouse Status Indicator */}
@@ -91,7 +110,7 @@ export function AppStatusBar({ children }: { children: ReactNode }) {
           {ignoreMouse ? (
             <>
               <PointerOff className="w-4 h-4 mr-2" />
-              <span className="text-xs">
+              <span className="screenshot-action-label text-xs">
                 取消鼠标透传
                 <ShortcutRenderer
                   shortcut={shortcuts.ignoreOrEnableMouse.key}

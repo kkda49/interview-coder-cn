@@ -21,18 +21,21 @@ export function ThinkingEffortSlider({
   model,
   value,
   onChange,
-  disabled
+  disabled,
+  supportedLevels
 }: {
   model: string
   value: ThinkingLevel
   onChange: (value: ThinkingLevel) => void
   disabled?: boolean
+  supportedLevels?: readonly ThinkingLevel[]
 }) {
-  const thinkingLevelOptions = getThinkingLevelsForModel(model).map((level) => ({
+  const levels = supportedLevels ?? getThinkingLevelsForModel(model)
+  const thinkingLevelOptions = levels.map((level) => ({
     value: level,
     label: thinkingLevelLabels[level]
   }))
-  const normalizedValue = normalizeThinkingLevelForModel(model, value)
+  const normalizedValue = supportedLevels ? value : normalizeThinkingLevelForModel(model, value)
   const selectedIndex = Math.max(
     0,
     thinkingLevelOptions.findIndex((option) => option.value === normalizedValue)
@@ -52,10 +55,10 @@ export function ThinkingEffortSlider({
       <div className="relative min-w-0 flex-1">
         <Slider
           min={0}
-          max={thinkingLevelOptions.length - 1}
+          max={Math.max(1, thinkingLevelOptions.length - 1)}
           step={1}
           value={[selectedIndex]}
-          disabled={disabled}
+          disabled={disabled || levels.length === 1}
           aria-label="思考等级"
           aria-valuetext={selectedOption.label}
           onValueChange={([nextIndex]) => onChange(thinkingLevelOptions[nextIndex].value)}

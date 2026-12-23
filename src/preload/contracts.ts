@@ -134,7 +134,37 @@ export function normalizeThinkingLevelForModel(model: string, level: ThinkingLev
   return isGpt56Model(model) && level === 'minimal' ? 'low' : level
 }
 
-export type ChatProvider = 'deepseek' | 'custom'
+export type ChatProvider = 'deepseek' | 'custom' | 'codex'
+export type ScreenshotProvider = 'api' | 'codex'
+export type CodexModelSelection = { model: string; effort: ThinkingLevel }
+export const DEFAULT_CODEX_MODEL_SELECTION: CodexModelSelection = { model: '', effort: 'auto' }
+export type CodexModelOption = {
+  id: string
+  name: string
+  supportsImages: boolean
+  efforts: ThinkingLevel[]
+}
+export type CodexModelsResult =
+  | { ok: true; models: CodexModelOption[] }
+  | { ok: false; error: string }
+export type CodexLoginStatus = {
+  state: 'unavailable' | 'signed-out' | 'signing-in' | 'signed-in'
+  plan?: string
+  message?: string
+}
+export type CodexQuotaWindow = {
+  usedPercent: number
+  durationMinutes: number | null
+  resetsAt: number | null
+}
+export type CodexQuotaLimit = {
+  id: string
+  name: string | null
+  windows: CodexQuotaWindow[]
+}
+export type CodexQuotaResult =
+  | { ok: true; limits: CodexQuotaLimit[] }
+  | { ok: false; error: string }
 
 export type AssistantMode = 'screenshot' | 'chat'
 
@@ -143,6 +173,15 @@ export type ChatMessageSource = 'typed' | 'transcription'
 export type TranscriptionProvider = 'dashscope' | 'volcengine'
 
 export type TranscriptionAudioSource = 'system' | 'microphone' | 'mixed'
+
+export const AUTO_REPLY_DELAY_MAX_MS = 3000
+export const AUTO_REPLY_DELAY_STEP_MS = 100
+
+export function normalizeAutoReplyDelay(value: unknown, fallback: number): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return fallback
+  const rounded = Math.round(value / AUTO_REPLY_DELAY_STEP_MS) * AUTO_REPLY_DELAY_STEP_MS
+  return Math.max(0, Math.min(AUTO_REPLY_DELAY_MAX_MS, rounded))
+}
 
 export type TranscriptionStatus =
   | 'idle'
@@ -191,6 +230,8 @@ export type TranscriptionConfig =
       resourceId: string
       wsUrl: string
     }
+
+export type TranscriptionConnectionResult = { ok: true } | { ok: false; error: string }
 
 export function createTranscriptionConfig(settings: TranscriptionSettings): TranscriptionConfig {
   if (settings.transcriptionProvider === 'volcengine') {

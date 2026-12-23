@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type RefCallback } from 'react'
 import { BookOpenText, Camera, Ellipsis, MessageCircle, SettingsIcon, X } from 'lucide-react'
 import { useNavigate } from 'react-router'
 import { Button } from '@/components/ui/button'
@@ -32,7 +32,11 @@ import {
 
 const NO_PROFILE_VALUE = '__none__'
 
-export function AppHeader() {
+export function AppHeader({
+  chatScreenshotControlsRef
+}: {
+  chatScreenshotControlsRef: RefCallback<HTMLDivElement>
+}) {
   const navigate = useNavigate()
   const { ignoreMouse, assistantMode, setAssistantMode } = useAppStore()
   const { snapshot, setSnapshot, setErrorMessage } = useKnowledgeStore()
@@ -125,8 +129,12 @@ export function AppHeader() {
         <span>{modeLabel}</span>
       </Button>
 
+      {!inScreenshotMode && (
+        <div className="actions chat-screenshot-controls" ref={chatScreenshotControlsRef} />
+      )}
+
       <div
-        className={`actions ml-auto flex items-center ${ignoreMouse ? 'pointer-events-none' : ''}`}
+        className={`actions ml-auto flex shrink-0 items-center ${ignoreMouse ? 'pointer-events-none' : ''}`}
       >
         <div className="conversation-controls header-secondary flex items-center">
           <ConversationHistory />

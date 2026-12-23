@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import type { ModelListInput } from '../../../preload/contracts'
+import type { ModelListInput, ModelListResult } from '../../../preload/contracts'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { ChevronsUpDown, Check, Download, LoaderCircle, Plus, X } from 'lucide-react'
@@ -31,7 +31,10 @@ export function SelectModel({
   className,
   presetModels = defaultModels,
   customModelValues,
-  onCustomModelsChange
+  onCustomModelsChange,
+  loadModels,
+  showAddButton = false,
+  id
 }: {
   connection?: ModelListInput
   value?: string
@@ -41,6 +44,9 @@ export function SelectModel({
   presetModels?: { value: string; label: string }[]
   customModelValues?: string[]
   onCustomModelsChange?: (models: string[]) => void
+  loadModels?: () => Promise<ModelListResult>
+  showAddButton?: boolean
+  id?: string
 }) {
   const [open, setOpen] = useState(false)
   const [searchValue, setSearchValue] = useState('')
@@ -57,18 +63,19 @@ export function SelectModel({
     return () => {
       request.current++
     }
-  }, [connection?.apiBaseURL, connection?.apiKey, connection?.apiProtocol])
+  }, [connection?.apiBaseURL, connection?.apiKey, connection?.apiProtocol, loadModels])
 
   const fetchModels = async () => {
-    if (!connection || loading) return
-    if (!connection.apiBaseURL.trim() || !connection.apiKey.trim()) {
+    const list = loadModels ?? (connection && (() => window.api.listModels(connection)))
+    if (!list || loading) return
+    if (connection && (!connection.apiBaseURL.trim() || !connection.apiKey.trim())) {
       toast.error('请先填写 API Base URL 和 API Key')
       return
     }
     const id = ++request.current
     setLoading(true)
     try {
-      const result = await window.api.listModels(connection)
+      const result = await list()
       if (id !== request.current) return
       if (!result.ok) {
         toast.error(result.error)
@@ -139,6 +146,7 @@ export function SelectModel({
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <Button
+          id={id}
           variant="outline"
           role="combobox"
           aria-expanded={open}
@@ -211,19 +219,21 @@ export function SelectModel({
     </Popover>
   )
 
-  if (!connection) return picker
+  if (!connection && !loadModels && !showAddButton) return picker
   return (
     <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-2">
-      <Button
-        type="button"
-        size="sm"
-        variant="outline"
-        disabled={loading || disabled}
-        onClick={() => void fetchModels()}
-      >
-        {loading ? <LoaderCircle className="animate-spin" /> : <Download />}
-        {loading ? '获取中…' : '获取模型列表'}
-      </Button>
+      {(connection || loadModels) && (
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={loading || disabled}
+          onClick={() => void fetchModels()}
+        >
+          {loading ? <LoaderCircle className="animate-spin" /> : <Download />}
+          {loading ? '获取中…' : '获取模型列表'}
+        </Button>
+      )}
       <Button
         type="button"
         size="sm"

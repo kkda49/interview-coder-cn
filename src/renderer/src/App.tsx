@@ -30,6 +30,7 @@ export default function App() {
         if (apiProfiles.screenshot && ['apiKey', 'apiBaseURL', 'model'].includes(key)) return false
         if (apiProfiles.chat && ['chatApiKey', 'chatApiBaseURL', 'chatModel'].includes(key))
           return false
+        if (apiProfiles.transcription && /^(dashscope|volcengineAsr)/.test(key)) return false
         return settings[key] && !settingsStore[key]
       })
       settingsStore.syncSettings(
@@ -50,6 +51,7 @@ export default function App() {
     if (initialized && !isToolbar) {
       const patch = getCloneableFields(settingsStore)
       delete patch.apiProfiles
+      delete patch.transcriptionCustomOptions
       window.api.updateAppSettings(patch)
     }
   }, [initialized, settingsStore, isToolbar])

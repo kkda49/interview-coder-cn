@@ -34,6 +34,30 @@
   @apply shrink-0 border-t border-white/10 bg-gray-700/75 text-white;
 }
 
+.chat-screenshot-controls {
+  @apply min-w-0 overflow-x-auto;
+  scrollbar-width: none;
+}
+.chat-screenshot-controls .screenshot-status {
+  min-height: 0;
+  width: max-content;
+  max-height: 36px;
+  white-space: nowrap;
+  background: transparent;
+}
+.coder-header[data-mode='chat'] .mode-switch {
+  flex-shrink: 0;
+}
+@media (width < 720px) {
+  .chat-screenshot-controls :is(.screenshot-action-label, .screenshot-knowledge button > span),
+  .coder-header[data-mode='chat'] .mode-switch > span {
+    display: none;
+  }
+  .chat-screenshot-controls .screenshot-status button {
+    padding-inline: 5px;
+  }
+}
+
 .transcription-scroll {
   overflow: auto;
   scrollbar-gutter: stable;

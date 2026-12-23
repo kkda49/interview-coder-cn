@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
+import { version } from '../../../../package.json'
 import {
   ArrowLeft,
   BookOpenText,
@@ -44,6 +45,8 @@ import {
   type TranscriptionProvider
 } from '@/lib/store/settings'
 import {
+  AUTO_REPLY_DELAY_MAX_MS,
+  AUTO_REPLY_DELAY_STEP_MS,
   DEEPSEEK_API_BASE_URL,
   DEEPSEEK_DEFAULT_MODEL,
   DEEPSEEK_MODELS
@@ -53,6 +56,8 @@ import { ApiBaseUrlInput } from './ApiBaseUrlInput'
 import { ApiProfileSwitcher } from './ApiProfileSwitcher'
 import { activeProfile } from '@/lib/api-profiles'
 import { SelectModel } from './SelectModel'
+import { CodexLogin } from './CodexLogin'
+import { TestTranscriptionConnection, TranscriptionModelSelect } from './TranscriptionModelSelect'
 import { ThinkingEffortSlider } from './ThinkingEffortSlider'
 import { ModelDiagnostics } from './ModelDiagnostics'
 import { ReaderPreferences } from './ReaderPreferences'
@@ -75,6 +80,7 @@ export default function SettingsPage() {
     toolbarHoverDelay,
     choiceHoverDelay,
     apiProfiles,
+    screenshotProvider,
     apiProtocol,
     apiBaseURL,
     apiKey,
@@ -96,13 +102,11 @@ export default function SettingsPage() {
     screenshotDir,
     transcriptionAudioSource,
     transcriptionAutoReply,
+    transcriptionAutoReplyDelayMs,
     transcriptionProvider,
     dashscopeApiKey,
-    dashscopeAsrModel,
     dashscopeAsrWsUrl,
     volcengineAsrApiKey,
-    volcengineAsrModel,
-    volcengineAsrResourceId,
     volcengineAsrWsUrl,
     audioInputDeviceId,
     audioOutputDeviceId,
@@ -129,6 +133,11 @@ export default function SettingsPage() {
   const deletingScene = scenes.find((s) => s.id === sceneToDelete)
   const screenshotModelId = model.trim()
   const chatModelId = chatModel.trim()
+  const asrProfile = activeProfile(apiProfiles, 'transcription')
+  const maskTranscriptionKeys = () => {
+    setShowDashscopeApiKey(false)
+    setShowVolcengineApiKey(false)
+  }
   const screenshotThinkingLevel = modelThinkingLevels[screenshotModelId] ?? 'auto'
   const chatThinkingLevel = chatModelThinkingLevels[chatModelId] ?? 'auto'
   const screenshotConnection = { apiProtocol, apiBaseURL, apiKey }
@@ -190,6 +199,7 @@ export default function SettingsPage() {
           </Button>
         </div>
         <h1>设置</h1>
+        <span className="ml-2 text-xs text-neutral-600">v{version}</span>
         <div className="actions ml-auto flex items-center pr-2">
           <Button variant="ghost" asChild size="icon" className="size-8">
             <Link to="/knowledge" aria-label="岗位知识库">
@@ -217,108 +227,136 @@ export default function SettingsPage() {
 
           <div className="space-y-4">
             <div className="flex items-center justify-between">
-              <label htmlFor="api-protocol" className="text-sm font-medium">
-                API 协议
+              <label htmlFor="screenshot-provider" className="text-sm font-medium">
+                服务商
               </label>
               <Select
-                value={apiProtocol}
-                onValueChange={(value) => updateSetting('apiProtocol', value as ApiProtocol)}
+                value={screenshotProvider}
+                onValueChange={(value) => {
+                  setShowApiKey(false)
+                  updateSetting('screenshotProvider', value === 'codex' ? 'codex' : 'api')
+                }}
               >
-                <SelectTrigger id="api-protocol" className="w-60 bg-white">
+                <SelectTrigger id="screenshot-provider" className="w-60 bg-white">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="chat-completions">Chat Completions</SelectItem>
-                  <SelectItem value="messages">Messages</SelectItem>
-                  <SelectItem value="responses">Responses（Codex）</SelectItem>
+                  <SelectItem value="api">API Key</SelectItem>
+                  <SelectItem value="codex">使用 ChatGPT 登录（Codex）</SelectItem>
                 </SelectContent>
               </Select>
             </div>
+            {screenshotProvider === 'codex' ? (
+              <CodexLogin target="screenshot" />
+            ) : (
+              <>
+                <div className="flex items-center justify-between">
+                  <label htmlFor="api-protocol" className="text-sm font-medium">
+                    API 协议
+                  </label>
+                  <Select
+                    value={apiProtocol}
+                    onValueChange={(value) => updateSetting('apiProtocol', value as ApiProtocol)}
+                  >
+                    <SelectTrigger id="api-protocol" className="w-60 bg-white">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="chat-completions">Chat Completions</SelectItem>
+                      <SelectItem value="messages">Messages</SelectItem>
+                      <SelectItem value="responses">Responses（Codex）</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
 
-            <div className="flex items-center justify-between">
-              <label htmlFor="api-base-url" className="text-sm font-medium">
-                API Base URL
-                <span className="ml-2 text-xs font-light">
-                  {apiProtocol === 'responses'
-                    ? '填写 Codex 中配置的域名根地址'
-                    : '如硅基流动为 https://api.siliconflow.cn/v1'}
-                </span>
-              </label>
-              <ApiBaseUrlInput
-                id="api-base-url"
-                value={apiBaseURL}
-                history={apiBaseURLHistory}
-                onChange={(value) => updateSetting('apiBaseURL', value)}
-                onCommit={(value) => rememberApiBaseURL('screenshot', value)}
-                onRemoveHistory={(value) => removeApiBaseURLHistory('screenshot', value)}
-                placeholder={
-                  apiProtocol === 'responses'
-                    ? 'https://api.example.com'
-                    : 'https://api.example.com/v1'
-                }
-              />
-            </div>
+                <div className="flex items-center justify-between">
+                  <label htmlFor="api-base-url" className="text-sm font-medium">
+                    API Base URL
+                    <span className="ml-2 text-xs font-light">
+                      {apiProtocol === 'responses'
+                        ? '填写 Codex 中配置的域名根地址'
+                        : '如硅基流动为 https://api.siliconflow.cn/v1'}
+                    </span>
+                  </label>
+                  <ApiBaseUrlInput
+                    id="api-base-url"
+                    value={apiBaseURL}
+                    history={apiBaseURLHistory}
+                    onChange={(value) => updateSetting('apiBaseURL', value)}
+                    onCommit={(value) => rememberApiBaseURL('screenshot', value)}
+                    onRemoveHistory={(value) => removeApiBaseURLHistory('screenshot', value)}
+                    placeholder={
+                      apiProtocol === 'responses'
+                        ? 'https://api.example.com'
+                        : 'https://api.example.com/v1'
+                    }
+                  />
+                </div>
 
-            <div className="flex items-center justify-between">
-              <label htmlFor="api-key" className="text-sm font-medium">
-                API Key
-              </label>
-              <div className="flex items-center w-60">
-                <input
-                  id="api-key"
-                  type={showApiKey ? 'text' : 'password'}
-                  value={apiKey}
-                  onChange={(e) => updateSetting('apiKey', e.target.value)}
-                  onBlur={(e) => updateSetting('apiKey', e.target.value.trim())}
-                  className="flex-1 px-3 py-2 border border-gray-300 rounded-l-md bg-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  placeholder="输入 API Key"
-                />
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  onClick={() => setShowApiKey(!showApiKey)}
-                  className="border border-l-0 rounded-l-none rounded-r-md h-9 w-9 hover:border-none"
-                  aria-label={showApiKey ? '隐藏 API Key' : '显示 API Key'}
-                >
-                  {showApiKey ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
-                </Button>
-              </div>
-            </div>
+                <div className="flex items-center justify-between">
+                  <label htmlFor="api-key" className="text-sm font-medium">
+                    API Key
+                  </label>
+                  <div className="flex items-center w-60">
+                    <input
+                      id="api-key"
+                      type={showApiKey ? 'text' : 'password'}
+                      value={apiKey}
+                      onChange={(e) => updateSetting('apiKey', e.target.value)}
+                      onBlur={(e) => updateSetting('apiKey', e.target.value.trim())}
+                      className="flex-1 px-3 py-2 border border-gray-300 rounded-l-md bg-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      placeholder="输入 API Key"
+                    />
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => setShowApiKey(!showApiKey)}
+                      className="border border-l-0 rounded-l-none rounded-r-md h-9 w-9 hover:border-none"
+                      aria-label={showApiKey ? '隐藏 API Key' : '显示 API Key'}
+                    >
+                      {showApiKey ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
+                    </Button>
+                  </div>
+                </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <label className="text-sm font-medium">模型</label>
-              <SelectModel
-                key={activeProfile(apiProfiles, 'screenshot')}
-                connection={screenshotConnection}
-                value={model}
-                onChange={(val) => updateSetting('model', val)}
-              />
-            </div>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="text-sm font-medium">模型</label>
+                  <SelectModel
+                    key={activeProfile(apiProfiles, 'screenshot')}
+                    connection={screenshotConnection}
+                    value={model}
+                    onChange={(val) => updateSetting('model', val)}
+                  />
+                </div>
 
-            <div className="flex items-center justify-between">
-              <label className="text-sm font-medium">思考等级</label>
-              <ThinkingEffortSlider
-                model={screenshotModelId}
-                value={screenshotThinkingLevel}
-                disabled={!screenshotModelId}
-                onChange={(value) =>
-                  updateSetting('modelThinkingLevels', {
-                    ...modelThinkingLevels,
-                    [screenshotModelId]: value
-                  })
-                }
-              />
-            </div>
+                <div className="flex items-center justify-between">
+                  <label className="text-sm font-medium">思考等级</label>
+                  <ThinkingEffortSlider
+                    model={screenshotModelId}
+                    value={screenshotThinkingLevel}
+                    disabled={!screenshotModelId}
+                    onChange={(value) =>
+                      updateSetting('modelThinkingLevels', {
+                        ...modelThinkingLevels,
+                        [screenshotModelId]: value
+                      })
+                    }
+                  />
+                </div>
+              </>
+            )}
           </div>
         </div>
-        <ModelDiagnostics
-          key={'screenshot-' + activeProfile(apiProfiles, 'screenshot')}
-          connection={{
-            ...screenshotConnection,
-            model,
-            thinkingLevel: screenshotThinkingLevel
-          }}
-        />
+        {screenshotProvider !== 'codex' && (
+          <ModelDiagnostics
+            key={'screenshot-' + activeProfile(apiProfiles, 'screenshot')}
+            connection={{
+              ...screenshotConnection,
+              model,
+              thinkingLevel: screenshotThinkingLevel
+            }}
+          />
+        )}
         {/* Text chat model settings */}
         <div className="bg-gray-300/80 rounded-lg p-6">
           <h2 className="text-lg font-semibold mb-4 flex items-center">
@@ -351,103 +389,116 @@ export default function SettingsPage() {
                 <SelectContent>
                   <SelectItem value="deepseek">DeepSeek</SelectItem>
                   <SelectItem value="custom">自定义 OpenAI 兼容服务</SelectItem>
+                  <SelectItem value="codex">使用 ChatGPT 登录（Codex）</SelectItem>
                 </SelectContent>
               </Select>
             </div>
 
-            <div className="flex items-center justify-between">
-              <label htmlFor="chat-api-protocol" className="text-sm font-medium">
-                API 协议
-              </label>
-              <Select
-                value={chatProvider === 'deepseek' ? 'chat-completions' : chatApiProtocol}
-                disabled={chatProvider === 'deepseek'}
-                onValueChange={(value) => updateSetting('chatApiProtocol', value as ApiProtocol)}
-              >
-                <SelectTrigger id="chat-api-protocol" className="w-60 bg-white">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="chat-completions">Chat Completions</SelectItem>
-                  <SelectItem value="messages">Messages</SelectItem>
-                  <SelectItem value="responses">Responses（Codex）</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
+            {chatProvider === 'codex' ? (
+              <CodexLogin target="chat" key={activeProfile(apiProfiles, 'chat')} />
+            ) : (
+              <>
+                <div className="flex items-center justify-between">
+                  <label htmlFor="chat-api-protocol" className="text-sm font-medium">
+                    API 协议
+                  </label>
+                  <Select
+                    value={chatProvider === 'deepseek' ? 'chat-completions' : chatApiProtocol}
+                    disabled={chatProvider === 'deepseek'}
+                    onValueChange={(value) =>
+                      updateSetting('chatApiProtocol', value as ApiProtocol)
+                    }
+                  >
+                    <SelectTrigger id="chat-api-protocol" className="w-60 bg-white">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="chat-completions">Chat Completions</SelectItem>
+                      <SelectItem value="messages">Messages</SelectItem>
+                      <SelectItem value="responses">Responses（Codex）</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
 
-            <div className="flex items-center justify-between">
-              <label htmlFor="chat-api-base-url" className="text-sm font-medium">
-                API Base URL
-              </label>
-              <ApiBaseUrlInput
-                id="chat-api-base-url"
-                disabled={chatProvider === 'deepseek'}
-                value={chatProvider === 'deepseek' ? DEEPSEEK_API_BASE_URL : chatApiBaseURL}
-                history={chatApiBaseURLHistory}
-                onChange={(value) => updateSetting('chatApiBaseURL', value)}
-                onCommit={(value) => rememberApiBaseURL('chat', value)}
-                onRemoveHistory={(value) => removeApiBaseURLHistory('chat', value)}
-                placeholder={
-                  chatApiProtocol === 'responses'
-                    ? 'https://api.example.com'
-                    : 'https://api.example.com/v1'
-                }
-              />
-            </div>
+                <div className="flex items-center justify-between">
+                  <label htmlFor="chat-api-base-url" className="text-sm font-medium">
+                    API Base URL
+                  </label>
+                  <ApiBaseUrlInput
+                    id="chat-api-base-url"
+                    disabled={chatProvider === 'deepseek'}
+                    value={chatProvider === 'deepseek' ? DEEPSEEK_API_BASE_URL : chatApiBaseURL}
+                    history={chatApiBaseURLHistory}
+                    onChange={(value) => updateSetting('chatApiBaseURL', value)}
+                    onCommit={(value) => rememberApiBaseURL('chat', value)}
+                    onRemoveHistory={(value) => removeApiBaseURLHistory('chat', value)}
+                    placeholder={
+                      chatApiProtocol === 'responses'
+                        ? 'https://api.example.com'
+                        : 'https://api.example.com/v1'
+                    }
+                  />
+                </div>
 
-            <div className="flex items-center justify-between">
-              <label htmlFor="chat-api-key" className="text-sm font-medium">
-                API Key
-              </label>
-              <div className="flex items-center w-60">
-                <input
-                  id="chat-api-key"
-                  type={showChatApiKey ? 'text' : 'password'}
-                  value={chatApiKey}
-                  onChange={(e) => updateSetting('chatApiKey', e.target.value)}
-                  onBlur={(e) => updateSetting('chatApiKey', e.target.value.trim())}
-                  className="flex-1 min-w-0 px-3 py-2 border border-gray-300 rounded-l-md bg-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  placeholder="输入对话模型 API Key"
-                />
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  onClick={() => setShowChatApiKey(!showChatApiKey)}
-                  className="border border-l-0 rounded-l-none rounded-r-md h-9 w-9 hover:border-none"
-                  aria-label={showChatApiKey ? '隐藏对话 API Key' : '显示对话 API Key'}
-                >
-                  {showChatApiKey ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
-                </Button>
-              </div>
-            </div>
+                <div className="flex items-center justify-between">
+                  <label htmlFor="chat-api-key" className="text-sm font-medium">
+                    API Key
+                  </label>
+                  <div className="flex items-center w-60">
+                    <input
+                      id="chat-api-key"
+                      type={showChatApiKey ? 'text' : 'password'}
+                      value={chatApiKey}
+                      onChange={(e) => updateSetting('chatApiKey', e.target.value)}
+                      onBlur={(e) => updateSetting('chatApiKey', e.target.value.trim())}
+                      className="flex-1 min-w-0 px-3 py-2 border border-gray-300 rounded-l-md bg-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      placeholder="输入对话模型 API Key"
+                    />
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => setShowChatApiKey(!showChatApiKey)}
+                      className="border border-l-0 rounded-l-none rounded-r-md h-9 w-9 hover:border-none"
+                      aria-label={showChatApiKey ? '隐藏对话 API Key' : '显示对话 API Key'}
+                    >
+                      {showChatApiKey ? (
+                        <Eye className="h-4 w-4" />
+                      ) : (
+                        <EyeOff className="h-4 w-4" />
+                      )}
+                    </Button>
+                  </div>
+                </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <label className="text-sm font-medium">模型</label>
-              <SelectModel
-                key={activeProfile(apiProfiles, 'chat')}
-                connection={chatConnection}
-                value={chatModel}
-                onChange={(value) => updateSetting('chatModel', value)}
-                presetModels={DEEPSEEK_MODELS.map((value) => ({ value, label: value }))}
-                customModelValues={chatCustomModels}
-                onCustomModelsChange={(models) => updateSetting('chatCustomModels', models)}
-              />
-            </div>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="text-sm font-medium">模型</label>
+                  <SelectModel
+                    key={activeProfile(apiProfiles, 'chat')}
+                    connection={chatConnection}
+                    value={chatModel}
+                    onChange={(value) => updateSetting('chatModel', value)}
+                    presetModels={DEEPSEEK_MODELS.map((value) => ({ value, label: value }))}
+                    customModelValues={chatCustomModels}
+                    onCustomModelsChange={(models) => updateSetting('chatCustomModels', models)}
+                  />
+                </div>
 
-            <div className="flex items-center justify-between">
-              <label className="text-sm font-medium">思考等级</label>
-              <ThinkingEffortSlider
-                model={chatModelId}
-                value={chatThinkingLevel}
-                disabled={!chatModelId}
-                onChange={(value) =>
-                  updateSetting('chatModelThinkingLevels', {
-                    ...chatModelThinkingLevels,
-                    [chatModelId]: value
-                  })
-                }
-              />
-            </div>
+                <div className="flex items-center justify-between">
+                  <label className="text-sm font-medium">思考等级</label>
+                  <ThinkingEffortSlider
+                    model={chatModelId}
+                    value={chatThinkingLevel}
+                    disabled={!chatModelId}
+                    onChange={(value) =>
+                      updateSetting('chatModelThinkingLevels', {
+                        ...chatModelThinkingLevels,
+                        [chatModelId]: value
+                      })
+                    }
+                  />
+                </div>
+              </>
+            )}
 
             <div>
               <label htmlFor="chat-system-prompt" className="text-sm font-medium">
@@ -463,20 +514,23 @@ export default function SettingsPage() {
             </div>
           </div>
         </div>
-        <ModelDiagnostics
-          key={'chat-' + activeProfile(apiProfiles, 'chat')}
-          connection={{
-            ...chatConnection,
-            model: chatModel,
-            thinkingLevel: chatThinkingLevel
-          }}
-        />
+        {chatProvider !== 'codex' && (
+          <ModelDiagnostics
+            key={'chat-' + activeProfile(apiProfiles, 'chat')}
+            connection={{
+              ...chatConnection,
+              model: chatModel,
+              thinkingLevel: chatThinkingLevel
+            }}
+          />
+        )}
         {/* Transcription Settings */}
         <div className="bg-gray-300/80 rounded-lg p-6">
           <h2 className="text-lg font-semibold mb-4 flex items-center">
             <Mic className="h-5 w-5 mr-2" />
             语音转录
           </h2>
+          <ApiProfileSwitcher target="transcription" onSwitch={maskTranscriptionKeys} />
 
           <div className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-4">
@@ -517,6 +571,37 @@ export default function SettingsPage() {
                 aria-label="语音自动回答"
               />
             </div>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <p className="text-sm font-medium">自动回答灵敏度</p>
+                <p className="text-xs text-gray-600">
+                  {transcriptionAutoReply
+                    ? '转写断句后等待多久再发送。等得越短，触发越快。'
+                    : '开启语音自动回答后生效。'}
+                </p>
+              </div>
+              <div className="flex w-60 items-center gap-3">
+                <Slider
+                  min={0}
+                  max={AUTO_REPLY_DELAY_MAX_MS}
+                  step={AUTO_REPLY_DELAY_STEP_MS}
+                  value={[transcriptionAutoReplyDelayMs]}
+                  aria-label="自动回答灵敏度"
+                  aria-valuetext={
+                    transcriptionAutoReplyDelayMs
+                      ? `等待 ${(transcriptionAutoReplyDelayMs / 1000).toFixed(1)} 秒`
+                      : '立即发送'
+                  }
+                  onValueChange={([delay]) => updateSetting('transcriptionAutoReplyDelayMs', delay)}
+                  className="min-w-0 flex-1"
+                />
+                <span className="w-16 shrink-0 text-right text-xs tabular-nums">
+                  {transcriptionAutoReplyDelayMs
+                    ? `${(transcriptionAutoReplyDelayMs / 1000).toFixed(1)} 秒`
+                    : '立即'}
+                </span>
+              </div>
+            </div>
 
             <div className="flex items-center justify-between">
               <label htmlFor="transcription-provider" className="text-sm font-medium">
@@ -524,9 +609,10 @@ export default function SettingsPage() {
               </label>
               <Select
                 value={transcriptionProvider}
-                onValueChange={(value) =>
+                onValueChange={(value) => {
+                  maskTranscriptionKeys()
                   updateSetting('transcriptionProvider', value as TranscriptionProvider)
-                }
+                }}
               >
                 <SelectTrigger id="transcription-provider" className="w-60 bg-white">
                   <SelectValue />
@@ -579,20 +665,7 @@ export default function SettingsPage() {
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between">
-                  <label htmlFor="dashscope-asr-model" className="text-sm font-medium">
-                    模型名称
-                  </label>
-                  <input
-                    id="dashscope-asr-model"
-                    type="text"
-                    value={dashscopeAsrModel}
-                    onChange={(e) => updateSetting('dashscopeAsrModel', e.target.value)}
-                    onBlur={(e) => updateSetting('dashscopeAsrModel', e.target.value.trim())}
-                    className="w-60 px-3 py-2 border border-gray-300 rounded-md bg-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                    placeholder="fun-asr-realtime"
-                  />
-                </div>
+                <TranscriptionModelSelect key={asrProfile} kind="dashscope" />
 
                 <div className="flex items-center justify-between">
                   <label htmlFor="dashscope-asr-ws-url" className="text-sm font-medium">
@@ -650,36 +723,11 @@ export default function SettingsPage() {
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between">
-                  <label htmlFor="volcengine-asr-model" className="text-sm font-medium">
-                    模型名称
-                  </label>
-                  <input
-                    id="volcengine-asr-model"
-                    type="text"
-                    value={volcengineAsrModel}
-                    onChange={(e) => updateSetting('volcengineAsrModel', e.target.value)}
-                    onBlur={(e) => updateSetting('volcengineAsrModel', e.target.value.trim())}
-                    className="w-60 px-3 py-2 border border-gray-300 rounded-md bg-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                    placeholder="bigmodel"
-                  />
-                </div>
-
-                <div className="flex items-center justify-between">
-                  <label htmlFor="volcengine-asr-resource-id" className="text-sm font-medium">
-                    资源 ID
-                    <span className="ml-2 text-xs font-light">默认 ASR 2.0 小时版</span>
-                  </label>
-                  <input
-                    id="volcengine-asr-resource-id"
-                    type="text"
-                    value={volcengineAsrResourceId}
-                    onChange={(e) => updateSetting('volcengineAsrResourceId', e.target.value)}
-                    onBlur={(e) => updateSetting('volcengineAsrResourceId', e.target.value.trim())}
-                    className="w-60 px-3 py-2 border border-gray-300 rounded-md bg-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                    placeholder="volc.seedasr.sauc.duration"
-                  />
-                </div>
+                <TranscriptionModelSelect key={`model-${asrProfile}`} kind="volcengine" />
+                <TranscriptionModelSelect
+                  key={`resource-${asrProfile}`}
+                  kind="volcengine-resource"
+                />
 
                 <div className="flex items-center justify-between">
                   <label htmlFor="volcengine-asr-ws-url" className="text-sm font-medium">
@@ -697,6 +745,8 @@ export default function SettingsPage() {
                 </div>
               </>
             )}
+
+            <TestTranscriptionConnection key={`${asrProfile}-${transcriptionProvider}`} />
 
             <div className="flex flex-wrap items-center justify-between gap-4">
               <label className="min-w-0 text-sm font-medium">

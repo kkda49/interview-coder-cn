@@ -38,10 +38,12 @@ import {
   getGeneralStream,
   getChatStream,
   isChatConfigured,
+  getScreenshotConfigurationError,
   rewriteKnowledgeQuery
 } from './ai'
 import { state, subscribeAppState } from './state'
 import { settings, subscribeAppSettings } from './settings'
+import { clearCodexChatThread, refreshCodexChatAccount } from './codex-chat'
 import { knowledgeService } from './knowledge/service'
 import type { KnowledgeRetrieval } from './knowledge/search'
 import {
@@ -151,7 +153,7 @@ let chatConversationMessages: ModelMessage[] = []
 let recentScreenshots: string[] = [] // 最近截图，水平预览 (限5张)
 
 const autoReplyQueue = new TranscriptionAutoReplyQueue(() => {
-  drainAutoReplyQueue()
+  drainAutoReplyQueue(true)
 })
 let autoReplyNotice: string | null = null
 
@@ -399,6 +401,7 @@ function sendVisionEvent(channel: string, value?: string | string[]) {
 }
 
 export function restoreConversationModels() {
+  clearCodexChatThread()
   visionConversationMessages = activeConversation('screenshot').modelMessages
   chatConversationMessages = activeConversation('chat').modelMessages
   recentScreenshots = activeConversation('screenshot').screenshots
@@ -558,7 +561,9 @@ function validateChatRequest(
     return '没有可发送的内容'
   }
   if (!isChatConfigured()) {
-    return '请先在设置中配置文字对话模型'
+    return settings.chatProvider === 'codex'
+      ? '请先在文字对话模型中使用 ChatGPT 登录'
+      : '请先在设置中配置文字对话模型'
   }
   if (currentStreamContext && !allowBusy) {
     return 'AI 正在生成，请先停止当前回答'
@@ -594,28 +599,19 @@ function handleTranscriptionEvent(event: TranscriptionEvent): void {
   const consumedText = consumeTranscriptionText().trim()
   if (consumedText) {
     autoReplyNotice = null
-    autoReplyQueue.add(consumedText)
-
-    // Voice questions should be able to take over an ongoing chat response.
-    // Use the same user-stop path so the interrupted assistant message is
-    // closed in the renderer before the queued question starts.
-    const shouldInterrupt = currentStreamContext?.kind === 'chat'
-    if (shouldInterrupt) {
-      interruptChatStream(false)
-      autoReplyQueue.flush()
-    }
+    autoReplyQueue.add(consumedText, settings.transcriptionAutoReplyDelayMs)
     publishAutoReplyQueueState()
   }
 }
 
-function drainAutoReplyQueue(): void {
+function drainAutoReplyQueue(interruptCurrentChat = false): void {
   if (
     pendingConversationTransitions ||
     !settings.transcriptionAutoReply ||
     !state.inCoderPage ||
     state.assistantMode !== 'chat' ||
     state.transcriptionPaused ||
-    currentStreamContext ||
+    (currentStreamContext && (!interruptCurrentChat || currentStreamContext.kind !== 'chat')) ||
     !isChatConfigured()
   ) {
     return
@@ -630,6 +626,7 @@ function drainAutoReplyQueue(): void {
     return
   }
 
+  if (currentStreamContext?.kind === 'chat') interruptChatStream(false)
   autoReplyQueue.removeFirst()
   publishAutoReplyQueueState()
   acceptChatRequest(text, 'transcription')
@@ -656,6 +653,7 @@ async function runChatRequest(
     )
     if (!streamContext.controller.signal.aborted) {
       const chatStream = getChatStream(
+        activeConversation('chat').id,
         requestMessages,
         streamContext.controller.signal,
         knowledge?.context
@@ -794,6 +792,7 @@ function submitTranscriptionToChat(): ChatRequestResult {
 
 function clearChatConversation(): void {
   if (pendingConversationTransitions) return
+  clearCodexChatThread('chat')
   clearAutoReplyQueue()
   if (currentStreamContext?.kind === 'chat') {
     abortCurrentStream('clear-chat')
@@ -804,6 +803,7 @@ function clearChatConversation(): void {
 }
 
 function clearKnowledgeScopedConversations(): void {
+  clearCodexChatThread()
   clearAutoReplyQueue()
   if (currentStreamContext) {
     abortCurrentStream('profile-switch')
@@ -866,7 +866,12 @@ const callbacks: Record<string, () => void> = {
     const mainWindow = global.mainWindow
     if (!mainWindow || mainWindow.isDestroyed() || !state.inCoderPage) return
     setAssistantMode('screenshot')
-    if (!settings.apiKey.trim()) return
+    const configurationError = getScreenshotConfigurationError()
+    if (configurationError) {
+      if (settings.screenshotProvider === 'codex')
+        sendVisionEvent('solution-error', configurationError)
+      return
+    }
 
     detachConversationStream()
     const streamContext: StreamContext = {
@@ -928,7 +933,8 @@ const callbacks: Record<string, () => void> = {
           visionConversationMessages,
           streamContext.controller.signal,
           () => notifyVisionStreamFinished(streamContext),
-          knowledge?.context
+          knowledge?.context,
+          activeConversation('screenshot').id
         )
         streamStarted = true
         try {
@@ -994,7 +1000,12 @@ const callbacks: Record<string, () => void> = {
     const mainWindow = global.mainWindow
     if (!mainWindow || mainWindow.isDestroyed() || !state.inCoderPage) return
     setAssistantMode('screenshot')
-    if (!settings.apiKey.trim()) return
+    const configurationError = getScreenshotConfigurationError()
+    if (configurationError) {
+      if (settings.screenshotProvider === 'codex')
+        sendVisionEvent('solution-error', configurationError)
+      return
+    }
 
     // Fallback to first screenshot if no conversation
     if (visionConversationMessages.length === 0) {
@@ -1064,7 +1075,8 @@ const callbacks: Record<string, () => void> = {
           visionConversationMessages,
           streamContext.controller.signal,
           () => notifyVisionStreamFinished(streamContext),
-          knowledge?.context
+          knowledge?.context,
+          activeConversation('screenshot').id
         )
         streamStarted = true
         try {
@@ -1468,7 +1480,10 @@ subscribeAppState((nextState) => {
     drainAutoReplyQueue()
   }
 })
-subscribeAppSettings((_nextSettings, patch) => {
+subscribeAppSettings((nextSettings, patch) => {
+  if (nextSettings.chatProvider === 'codex' || nextSettings.screenshotProvider === 'codex') {
+    refreshCodexChatAccount()
+  }
   if ('transcriptionAutoReply' in patch || 'chatApiKey' in patch || 'chatModel' in patch) {
     drainAutoReplyQueue()
   }
@@ -1513,9 +1528,11 @@ ipcMain.handle('sendFollowUpQuestion', async (_event, question: string) => {
     return { success: false, error: '会话正在切换，请稍后发送' }
   }
   const mainWindow = global.mainWindow
-  if (!mainWindow || mainWindow.isDestroyed() || !state.inCoderPage || !settings.apiKey) {
+  if (!mainWindow || mainWindow.isDestroyed() || !state.inCoderPage) {
     return { success: false, error: 'Invalid state' }
   }
+  const configurationError = getScreenshotConfigurationError()
+  if (configurationError) return { success: false, error: configurationError }
 
   // Validate that there's an active conversation
   if (visionConversationMessages.length === 0) {
@@ -1544,12 +1561,17 @@ ipcMain.handle('sendFollowUpQuestion', async (_event, question: string) => {
       createRecentKnowledgeContext(visionConversationMessages),
       streamContext.controller.signal
     )
+    const followUpMessage: ModelMessage = {
+      role: 'user',
+      content: [{ type: 'text', text: question }]
+    }
     const followUpStream = getFollowUpStream(
       visionConversationMessages,
-      question,
+      followUpMessage,
       streamContext.controller.signal,
       () => notifyVisionStreamFinished(streamContext),
-      knowledge?.context
+      knowledge?.context,
+      activeConversation('screenshot').id
     )
     streamStarted = true
 
@@ -1578,15 +1600,7 @@ ipcMain.handle('sendFollowUpQuestion', async (_event, question: string) => {
       }
     } else if (endedNaturally) {
       // Update conversation history with user question and assistant response
-      visionConversationMessages.push({
-        role: 'user',
-        content: [
-          {
-            type: 'text',
-            text: question
-          }
-        ]
-      })
+      visionConversationMessages.push(followUpMessage)
       if (assistantResponse) {
         visionConversationMessages.push({
           role: 'assistant',

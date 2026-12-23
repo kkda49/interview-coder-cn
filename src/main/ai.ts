@@ -3,6 +3,7 @@ import { createOpenAI } from '@ai-sdk/openai'
 import { createAnthropic } from '@ai-sdk/anthropic'
 import appConfig from '../../app.config.json'
 import { settings, AppSettings } from './settings'
+import { hasCodexChatAccount, streamCodexTurn, type CodexTurnInput } from './codex-chat'
 import {
   DEEPSEEK_API_BASE_URL,
   DEEPSEEK_DEFAULT_MODEL,
@@ -234,8 +235,16 @@ function getChatConnection(): ConnectionSettings {
 }
 
 export function isChatConfigured(): boolean {
+  if (settings.chatProvider === 'codex') return hasCodexChatAccount()
   const connection = getChatConnection()
   return Boolean(connection.apiKey.trim() && connection.model)
+}
+
+export function getScreenshotConfigurationError(): string | null {
+  if (settings.screenshotProvider === 'codex') {
+    return hasCodexChatAccount() ? null : '请先在截图模型中使用 ChatGPT 登录'
+  }
+  return settings.apiKey.trim() ? null : '请先在设置中配置截图模型'
 }
 
 export async function rewriteKnowledgeQuery(
@@ -244,7 +253,9 @@ export async function rewriteKnowledgeQuery(
   recentConversation = '',
   abortSignal?: AbortSignal
 ): Promise<string> {
-  if (!question.trim()) return ''
+  const useCodex =
+    mode === 'chat' ? settings.chatProvider === 'codex' : settings.screenshotProvider === 'codex'
+  if (!question.trim() || useCodex) return ''
   const connection = mode === 'chat' ? getChatConnection() : getVisionConnection()
   if (!connection.apiKey.trim() || !connection.model.trim()) return ''
   const rewriteSignal = abortSignal
@@ -264,20 +275,96 @@ export async function rewriteKnowledgeQuery(
   return normalizeKnowledgeQueryExpansion(result.text)
 }
 
-export function getSolutionStream(
+function toCodexInput(messages: ModelMessage[], offset = 0): CodexTurnInput[] {
+  const images: CodexTurnInput[] = []
+  const history = messages
+    .filter((message) => message.role === 'user' || message.role === 'assistant')
+    .map((message) => ({
+      role: message.role,
+      text:
+        typeof message.content === 'string'
+          ? message.content
+          : message.content
+              .map((part) => {
+                if (part.type === 'text') return part.text
+                if (part.type !== 'image') return ''
+                if (typeof part.image !== 'string') throw new Error('截图格式无效')
+                const url = /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/]+=*$/.test(
+                  part.image
+                )
+                  ? part.image
+                  : /^[A-Za-z0-9+/]+=*$/.test(part.image)
+                    ? `data:image/png;base64,${part.image}`
+                    : null
+                if (!url) throw new Error('截图格式无效')
+                images.push({ type: 'image', url })
+                return `[截图 ${offset + images.length}]`
+              })
+              .filter(Boolean)
+              .join('\n')
+    }))
+  const description = offset
+    ? '请结合之前的截图回答下面的用户消息。附图编号延续上一轮。'
+    : images.length
+      ? '请回答下方 JSON 中最后一条用户消息。附图与对话里标注的截图编号按顺序对应。'
+      : '请回答下面 JSON 中最后一条用户消息。前面的条目是对话历史。'
+  return [{ type: 'text', text: description + '\n' + JSON.stringify(history) }, ...images]
+}
+
+async function* runCodexVision(
   messages: ModelMessage[],
+  system: string,
   abortSignal?: AbortSignal,
   onFinish?: () => void,
-  context?: string | { system: string }
+  conversationId?: string
 ) {
+  yield* streamCodexTurn(
+    () => toCodexInput(messages),
+    system,
+    settings.screenshotCodexModel,
+    abortSignal,
+    conversationId
+      ? {
+          mode: 'vision',
+          conversationId,
+          history: messages,
+          latestInput: () => {
+            const offset = messages
+              .slice(0, -1)
+              .reduce(
+                (count, message) =>
+                  message.role === 'user' && Array.isArray(message.content)
+                    ? count + message.content.filter((part) => part.type === 'image').length
+                    : count,
+                0
+              )
+            return toCodexInput(messages.slice(-1), offset)
+          }
+        }
+      : undefined
+  )
+  if (!abortSignal?.aborted) onFinish?.()
+}
+
+function getVisionStream(
+  messages: ModelMessage[],
+  system: string | undefined,
+  abortSignal?: AbortSignal,
+  onFinish?: () => void,
+  conversationId?: string
+) {
+  const history = selectRequestHistory(messages)
+  if (settings.screenshotProvider === 'codex') {
+    return runCodexVision([...history], system ?? '', abortSignal, onFinish, conversationId)
+  }
   const connection = getVisionConnection()
   const timing = createStreamTimingLogger(connection, 'vision')
   const { textStream } = streamText({
     model: createLanguageModel(connection),
-    system: typeof context === 'object' ? context.system : getSystemPrompt(context),
+    system,
     maxOutputTokens:
       connection.apiProtocol === 'messages' ? appConfig.messagesMaxOutputTokens : undefined,
-    messages: selectRequestHistory(messages),
+    messages: history,
     providerOptions: getProviderOptions(connection),
     abortSignal,
     onChunk: ({ chunk }) => timing.markChunk(chunk.type),
@@ -292,94 +379,102 @@ export function getSolutionStream(
   return textStream
 }
 
-export function getFollowUpStream(
+export function getSolutionStream(
   messages: ModelMessage[],
-  userQuestion: string,
   abortSignal?: AbortSignal,
   onFinish?: () => void,
-  knowledgeContext?: string
+  context?: string | { system: string },
+  conversationId?: string
 ) {
-  // Add the user's follow-up question to the conversation
-  const updatedMessages: ModelMessage[] = [
-    ...messages,
-    {
-      role: 'user',
-      content: [
-        {
-          type: 'text',
-          text: userQuestion
-        }
-      ]
-    }
-  ]
-
-  const connection = getVisionConnection()
-  const timing = createStreamTimingLogger(connection, 'vision')
-  const { textStream } = streamText({
-    model: createLanguageModel(connection),
-    system: getSystemPrompt(knowledgeContext),
-    messages: selectRequestHistory(updatedMessages),
-    maxOutputTokens:
-      connection.apiProtocol === 'messages' ? appConfig.messagesMaxOutputTokens : undefined,
-    providerOptions: getProviderOptions(connection),
+  return getVisionStream(
+    messages,
+    typeof context === 'object' ? context.system : getSystemPrompt(context),
     abortSignal,
-    onChunk: ({ chunk }) => timing.markChunk(chunk.type),
-    onFinish: ({ finishReason, totalUsage }) => {
-      timing.finish(finishReason, totalUsage)
-      onFinish?.()
-    },
-    onError: (err) => {
-      throw err.error ?? err
-    }
-  })
-  return textStream
+    onFinish,
+    conversationId
+  )
+}
+
+export function getFollowUpStream(
+  messages: ModelMessage[],
+  userQuestion: ModelMessage,
+  abortSignal?: AbortSignal,
+  onFinish?: () => void,
+  knowledgeContext?: string,
+  conversationId?: string
+) {
+  return getVisionStream(
+    [...messages, userQuestion],
+    getSystemPrompt(knowledgeContext),
+    abortSignal,
+    onFinish,
+    conversationId
+  )
 }
 
 export function getGeneralStream(
   messages: ModelMessage[],
   abortSignal?: AbortSignal,
   onFinish?: () => void,
-  knowledgeContext?: string
+  knowledgeContext?: string,
+  conversationId?: string
 ) {
-  const connection = getVisionConnection()
-  const timing = createStreamTimingLogger(connection, 'vision')
-  const { textStream } = streamText({
-    model: createLanguageModel(connection),
-    system: getSystemPrompt(
-      ['注意：如果有多张截图，请结合所有截图内容进行完整分析，不要遗漏任何部分。', knowledgeContext]
-        .filter(Boolean)
-        .join('\n\n')
-    ),
-    messages: selectRequestHistory(messages),
-    maxOutputTokens:
-      connection.apiProtocol === 'messages' ? appConfig.messagesMaxOutputTokens : undefined,
-    providerOptions: getProviderOptions(connection),
-    abortSignal,
-    onChunk: ({ chunk }) => timing.markChunk(chunk.type),
-    onFinish: ({ finishReason, totalUsage }) => {
-      timing.finish(finishReason, totalUsage)
-      onFinish?.()
-    },
-    onError: (err) => {
-      throw err.error ?? err
-    }
-  })
-  return textStream
+  // The append message already requests all screenshots. Keep Codex instructions stable.
+  const system =
+    conversationId && settings.screenshotProvider === 'codex'
+      ? getSystemPrompt(knowledgeContext)
+      : getSystemPrompt(
+          [
+            '注意：如果有多张截图，请结合所有截图内容进行完整分析，不要遗漏任何部分。',
+            knowledgeContext
+          ]
+            .filter(Boolean)
+            .join('\n\n')
+        )
+  return getVisionStream(messages, system, abortSignal, onFinish, conversationId)
 }
 
 export function getChatStream(
+  conversationId: string,
   messages: ModelMessage[],
   abortSignal?: AbortSignal,
   knowledgeContext?: string
 ) {
+  const history = selectRequestHistory(messages)
+  const spokenStyle =
+    '用户没有要求特定文体时，用自然的口语作答，让人能直接念出来。开头直接用一句话给结论，再用两三句短句解释。' +
+    '简单问题到此即可，复杂问题或用户要求细说时再展开。尽量不用标题和套话，保留必要的专业术语。' +
+    '涉及用户个人经历时，按已有资料组织第一人称回答，只说资料支持的事实。'
+  const system = [
+    settings.chatSystemPrompt.trim() || DEFAULT_CHAT_SYSTEM_PROMPT,
+    spokenStyle,
+    knowledgeContext
+  ]
+    .filter(Boolean)
+    .join('\n\n')
+  if (settings.chatProvider === 'codex') {
+    return streamCodexTurn(
+      () => toCodexInput(history),
+      system,
+      {
+        ...settings.chatCodexModel,
+        preferLowEffort: true
+      },
+      abortSignal,
+      {
+        mode: 'chat',
+        conversationId,
+        history,
+        latestInput: () => toCodexInput(history.slice(-1))
+      }
+    )
+  }
   const connection = getChatConnection()
   const timing = createStreamTimingLogger(connection, 'chat')
   const { textStream } = streamText({
     model: createLanguageModel(connection),
-    system: [settings.chatSystemPrompt.trim() || DEFAULT_CHAT_SYSTEM_PROMPT, knowledgeContext]
-      .filter(Boolean)
-      .join('\n\n'),
-    messages: selectRequestHistory(messages),
+    system,
+    messages: history,
     maxOutputTokens:
       connection.apiProtocol === 'messages' ? appConfig.messagesMaxOutputTokens : undefined,
     providerOptions: getProviderOptions(connection),

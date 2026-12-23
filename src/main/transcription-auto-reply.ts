@@ -1,4 +1,5 @@
 import appConfig from '../../app.config.json'
+import { normalizeAutoReplyDelay } from '../preload/contracts'
 
 export const AUTO_REPLY_MERGE_DELAY_MS = appConfig.transcription.autoReplyMergeMs
 export const AUTO_REPLY_MAX_BATCHES = appConfig.transcription.autoReplyMaxBatches
@@ -32,13 +33,13 @@ export class TranscriptionAutoReplyQueue {
     return projectedBatches <= AUTO_REPLY_MAX_BATCHES
   }
 
-  add(text: string): boolean {
+  add(text: string, delayMs = AUTO_REPLY_MERGE_DELAY_MS): boolean {
     const normalized = text.trim()
     if (!normalized) return true
     if (!this.canAccept(normalized)) return false
 
     this.pendingText = this.pendingText ? `${this.pendingText}\n${normalized}` : normalized
-    this.scheduleFlush()
+    this.scheduleFlush(normalizeAutoReplyDelay(delayMs, AUTO_REPLY_MERGE_DELAY_MS))
     return true
   }
 
@@ -73,12 +74,12 @@ export class TranscriptionAutoReplyQueue {
     return this.batches.length + (this.pendingText ? 1 : 0)
   }
 
-  private scheduleFlush(): void {
+  private scheduleFlush(delayMs: number): void {
     this.clearTimer()
     this.mergeTimer = setTimeout(() => {
       this.mergeTimer = null
       this.flush()
-    }, AUTO_REPLY_MERGE_DELAY_MS)
+    }, delayMs)
   }
 
   private clearTimer(): void {

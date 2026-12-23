@@ -1,12 +1,15 @@
 import { ipcMain } from 'electron'
+import { randomUUID } from 'node:crypto'
 import { gunzipSync, gzipSync } from 'node:zlib'
 import WebSocket from 'ws'
 import {
   getTranscriptionConfigError,
   type TranscriptionConfig,
+  type TranscriptionConnectionResult,
   type TranscriptionStatus
 } from '../preload/contracts'
 import { TranscriptionBuffer } from './transcription-buffer'
+import { listDashScopeAsrModels } from './transcription-model-list'
 import appConfig from '../../app.config.json'
 
 const config = appConfig.transcription
@@ -489,14 +492,7 @@ function attachVolcengineHandlers(session: TranscriptionSession): void {
   })
 }
 
-function startTranscription(value: unknown, sessionId: string): void {
-  const config = normalizeTranscriptionConfig(value)
-  if (activeSession) {
-    finishSession(activeSession, false)
-  } else {
-    transcriptionBuffer.finalizeCurrentPartial()
-  }
-
+function openTranscriptionSocket(config: TranscriptionConfig, sessionId: string): WebSocket {
   const headers =
     config.provider === 'dashscope'
       ? { Authorization: `bearer ${config.apiKey}` }
@@ -505,7 +501,54 @@ function startTranscription(value: unknown, sessionId: string): void {
           'X-Api-Resource-Id': config.resourceId,
           'X-Api-Connect-Id': sessionId
         }
-  const socket = new WebSocket(config.wsUrl, { headers })
+  return new WebSocket(config.wsUrl, { headers })
+}
+
+async function testTranscriptionConnection(value: unknown): Promise<TranscriptionConnectionResult> {
+  let config: TranscriptionConfig
+  try {
+    config = normalizeTranscriptionConfig(value)
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : '语音转录配置无效' }
+  }
+  let socket: WebSocket
+  try {
+    socket = openTranscriptionSocket(config, randomUUID())
+  } catch {
+    return { ok: false, error: '无法建立语音服务连接' }
+  }
+  return new Promise((resolve) => {
+    const complete = (result: TranscriptionConnectionResult) => {
+      clearTimeout(timer)
+      disposeSocket(socket)
+      resolve(result)
+    }
+    const timer = setTimeout(() => {
+      complete({ ok: false, error: '连接超时，请检查语音服务地址和网络' })
+    }, appConfig.transcription.connectionTimeoutMs)
+
+    socket.once('open', () => complete({ ok: true }))
+    socket.once('unexpected-response', (_request, response) => {
+      response.resume()
+      complete({
+        ok: false,
+        error: `语音连接失败（HTTP ${response.statusCode ?? '未知'}），请检查地址、密钥和权限`
+      })
+    })
+    socket.once('error', () => complete({ ok: false, error: '无法建立语音服务连接' }))
+    socket.once('close', () => complete({ ok: false, error: '语音连接已关闭' }))
+  })
+}
+
+function startTranscription(value: unknown, sessionId: string): void {
+  const config = normalizeTranscriptionConfig(value)
+  if (activeSession) {
+    finishSession(activeSession, false)
+  } else {
+    transcriptionBuffer.finalizeCurrentPartial()
+  }
+
+  const socket = openTranscriptionSocket(config, sessionId)
   let complete!: () => void
   const completion = new Promise<void>((resolve) => {
     complete = resolve
@@ -634,6 +677,13 @@ export function consumeTranscriptionText(): string {
 export function clearTranscriptionText(): void {
   transcriptionBuffer.clear()
 }
+
+ipcMain.handle('list-dashscope-asr-models', (_event, wsUrl: string, apiKey: string) =>
+  listDashScopeAsrModels(wsUrl, apiKey)
+)
+ipcMain.handle('test-transcription-connection', (_event, config: unknown) =>
+  testTranscriptionConnection(config)
+)
 
 ipcMain.handle('start-transcription', (_event, config: unknown, sessionId: string) => {
   startTranscription(config, sessionId)

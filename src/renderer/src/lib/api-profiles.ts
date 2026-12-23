@@ -1,12 +1,24 @@
 import { useSettingsStore, type Settings } from './store/settings'
+import {
+  DEFAULT_DASHSCOPE_ASR_MODEL,
+  DEFAULT_CODEX_MODEL_SELECTION,
+  DEFAULT_DASHSCOPE_ASR_WS_URL,
+  DEFAULT_VOLCENGINE_ASR_MODEL,
+  DEFAULT_VOLCENGINE_ASR_RESOURCE_ID,
+  DEFAULT_VOLCENGINE_ASR_WS_URL,
+  type TranscriptionSettings
+} from '../../../preload/contracts'
 
-export type ApiTarget = 'screenshot' | 'chat'
-type Connection = Pick<
+export type ApiTarget = 'screenshot' | 'chat' | 'transcription'
+type ChatConnection = Pick<
   Settings,
   'apiProtocol' | 'apiBaseURL' | 'apiKey' | 'model' | 'modelThinkingLevels'
 > & {
   chatProvider?: Settings['chatProvider']
+  screenshotProvider?: Settings['screenshotProvider']
+  codexModel?: Settings['screenshotCodexModel']
 }
+type Connection = ChatConnection | TranscriptionSettings
 
 // Only inactive profiles need a snapshot. The live fields remain the single source
 // of truth for the editor, model diagnostics and the existing settings IPC.
@@ -23,9 +35,22 @@ export function activeProfile(profiles: ApiProfiles, target: ApiTarget) {
 }
 
 function snapshot(s: Settings, target: ApiTarget): Connection {
+  if (target === 'transcription') {
+    return {
+      transcriptionProvider: s.transcriptionProvider,
+      dashscopeApiKey: s.dashscopeApiKey,
+      dashscopeAsrModel: s.dashscopeAsrModel,
+      dashscopeAsrWsUrl: s.dashscopeAsrWsUrl,
+      volcengineAsrApiKey: s.volcengineAsrApiKey,
+      volcengineAsrModel: s.volcengineAsrModel,
+      volcengineAsrResourceId: s.volcengineAsrResourceId,
+      volcengineAsrWsUrl: s.volcengineAsrWsUrl
+    }
+  }
   if (target === 'chat') {
     return {
       chatProvider: s.chatProvider,
+      codexModel: s.chatCodexModel,
       apiProtocol: s.chatApiProtocol,
       apiBaseURL: s.chatApiBaseURL,
       apiKey: s.chatApiKey,
@@ -33,22 +58,65 @@ function snapshot(s: Settings, target: ApiTarget): Connection {
       modelThinkingLevels: s.chatModelThinkingLevels
     }
   }
-  const { apiProtocol, apiBaseURL, apiKey, model, modelThinkingLevels } = s
-  return { apiProtocol, apiBaseURL, apiKey, model, modelThinkingLevels }
+  const { screenshotProvider, apiProtocol, apiBaseURL, apiKey, model, modelThinkingLevels } = s
+  return {
+    screenshotProvider,
+    codexModel: s.screenshotCodexModel,
+    apiProtocol,
+    apiBaseURL,
+    apiKey,
+    model,
+    modelThinkingLevels
+  }
 }
 
 function restore(target: ApiTarget, connection: Connection): Partial<Settings> {
+  if ('transcriptionProvider' in connection) {
+    return target === 'transcription' ? connection : {}
+  }
+  if (target === 'transcription') return {}
   const { apiProtocol, apiBaseURL, apiKey, model, modelThinkingLevels } = connection
   return target === 'screenshot'
-    ? { apiProtocol, apiBaseURL, apiKey, model, modelThinkingLevels }
+    ? {
+        screenshotProvider: connection.screenshotProvider ?? 'api',
+        screenshotCodexModel: connection.codexModel ?? DEFAULT_CODEX_MODEL_SELECTION,
+        apiProtocol,
+        apiBaseURL,
+        apiKey,
+        model,
+        modelThinkingLevels
+      }
     : {
         chatProvider: connection.chatProvider ?? 'custom',
+        chatCodexModel: connection.codexModel ?? DEFAULT_CODEX_MODEL_SELECTION,
         chatApiProtocol: apiProtocol,
         chatApiBaseURL: apiBaseURL,
         chatApiKey: apiKey,
         chatModel: model,
         chatModelThinkingLevels: modelThinkingLevels
       }
+}
+
+function newConnection(state: Settings, target: ApiTarget): Connection {
+  if (target === 'transcription') {
+    return {
+      transcriptionProvider: state.transcriptionProvider,
+      dashscopeApiKey: '',
+      dashscopeAsrModel: DEFAULT_DASHSCOPE_ASR_MODEL,
+      dashscopeAsrWsUrl: DEFAULT_DASHSCOPE_ASR_WS_URL,
+      volcengineAsrApiKey: '',
+      volcengineAsrModel: DEFAULT_VOLCENGINE_ASR_MODEL,
+      volcengineAsrResourceId: DEFAULT_VOLCENGINE_ASR_RESOURCE_ID,
+      volcengineAsrWsUrl: DEFAULT_VOLCENGINE_ASR_WS_URL
+    }
+  }
+  return {
+    apiProtocol: 'chat-completions',
+    apiBaseURL: '',
+    apiKey: '',
+    model: '',
+    modelThinkingLevels: {}
+  }
 }
 
 type Action = { type: 'add' | 'rename' | 'select'; name: string } | { type: 'delete' }
@@ -71,13 +139,7 @@ export function changeProfile(target: ApiTarget, action: Action) {
           ...profiles.map((p) => (p === current ? { ...p, saved } : p)),
           { name, saved: null }
         ]),
-        ...restore(target, {
-          apiProtocol: 'chat-completions',
-          apiBaseURL: '',
-          apiKey: '',
-          model: '',
-          modelThinkingLevels: {}
-        })
+        ...restore(target, newConnection(state, target))
       }
     }
     const next = profiles.find((p) =>

@@ -37,11 +37,15 @@ export function PrerequisitesChecker() {
   const [inputChatModel, setInputChatModel] = useState(settings.chatModel || DEEPSEEK_DEFAULT_MODEL)
   const [showApiKey, setShowApiKey] = useState(false)
 
-  const hasScreenshotConfiguration = Boolean(settings.apiKey.trim())
-  const hasChatConfiguration = Boolean(settings.chatApiKey.trim() && settings.chatModel.trim())
+  const hasScreenshotConfiguration =
+    settings.screenshotProvider === 'codex' || Boolean(settings.apiKey.trim())
+  const hasChatConfiguration =
+    settings.chatProvider === 'codex' ||
+    Boolean(settings.chatApiKey.trim() && settings.chatModel.trim())
 
   const saveConfiguration = () => {
     if (setupMode === 'screenshot') {
+      settings.updateSetting('screenshotProvider', 'api')
       settings.updateSetting('apiProtocol', inputApiProtocol)
       settings.updateSetting('apiKey', inputApiKey.trim())
       settings.updateSetting('apiBaseURL', inputApiBaseURL.trim())
@@ -241,6 +245,19 @@ export function PrerequisitesChecker() {
             更多设置
           </Button>
         </div>
+        <Button
+          variant="outline"
+          className="mt-2 w-full"
+          onClick={() => {
+            if (setupMode === 'screenshot') settings.updateSetting('screenshotProvider', 'codex')
+            else settings.updateSetting('chatProvider', 'codex')
+            setAssistantMode(setupMode)
+            void window.api.updateAppState({ assistantMode: setupMode })
+            navigate('/settings')
+          }}
+        >
+          使用 ChatGPT 登录（Codex）
+        </Button>
       </div>
     </div>
   )

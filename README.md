@@ -2,7 +2,7 @@
 
 [下载 Windows x64 安装包](https://github.com/kkda49/interview-coder-cn/releases/download/v1.8.0/interview-coder-cn-setup-1.8.0.exe) · [查看版本说明](https://github.com/kkda49/interview-coder-cn/releases/tag/v1.8.0)
 
-本仓库由 kkda49 基于 [YangHeng66 的 v1.8.0](https://github.com/YangHeng66/interview-coder-cn/tree/v1.8.0) 修改，沿用原版名称与版本号。修改版独立发布，遵循 [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/)，仅限非商业使用。
+本仓库由 kkda49 基于 [YangHeng66 的 v1.8.0](https://github.com/YangHeng66/interview-coder-cn/tree/v1.8.0) 修改。修改版独立发布，遵循 [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/)，仅限非商业使用。
 
 ## 修改版的选项小窗
 
@@ -161,6 +161,8 @@ npm run dev
 
 进入应用的「设置 -> 截图模型」，配置 API 协议、Base URL、API Key 和模型名称。
 
+也可以将截图模型的服务商切换为「使用 ChatGPT 登录（Codex）」。截图与文字对话共用已登录的账号，支持首次截图、追加截图、追问和选项小窗。
+
 | API 协议           | 适用场景                                    | Base URL 示例                                       |
 | ------------------ | ------------------------------------------- | --------------------------------------------------- |
 | Chat Completions   | 硅基流动、OpenRouter 及其他 OpenAI 兼容服务 | `https://openrouter.ai/api/v1`                      |
@@ -182,6 +184,7 @@ MODEL="gpt-5-mini"
 
 - 选择 `DeepSeek` 时，只需填写 API Key 并选择模型
 - 选择「自定义 OpenAI 兼容服务」时，可分别配置 API 协议、Base URL、API Key 和模型名称
+- 选择「使用 ChatGPT 登录（Codex）」后，单击同名按钮并在官方浏览器页面完成登录。软件通过本机 Codex CLI 发送文字对话，使用已登录账号的 Codex 用量。安装方式见 [Codex CLI 文档](https://learn.chatgpt.com/docs/cli)
 - 系统提示词可以独立编辑，不影响截图解题场景
 
 ### 5. 配置语音转录（可选）

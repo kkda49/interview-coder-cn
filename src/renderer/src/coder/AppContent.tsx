@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useAnswerFit } from './useAnswerFit'
 import { ArrowUp, Check, Copy, History, Image } from 'lucide-react'
 import { AppStatusBar } from './AppStatusBar'
@@ -15,7 +16,11 @@ import { toast } from 'sonner'
 
 const PAGE_OVERLAP = 32
 
-export function AppContent() {
+export function AppContent({
+  chatScreenshotControls
+}: {
+  chatScreenshotControls: HTMLDivElement | null
+}) {
   const {
     screenshotData,
     recentScreenshots,
@@ -33,6 +38,7 @@ export function AppContent() {
   } = useSolutionStore()
 
   const [preview, setPreview] = useState<string | null>(null)
+  const [answerPreview, setAnswerPreview] = useState<'current' | 'older' | null>(null)
   const [copied, setCopied] = useState(false)
   const { screenshotsCollapsed, readerFontSize, readerLineHeight } = useSettingsStore()
   const [currentAnswer = '', ...olderAnswers] = solutionChunks
@@ -70,6 +76,7 @@ export function AppContent() {
     const restore = () => {
       batch.clear()
       resetView()
+      setAnswerPreview(null)
     }
     window.addEventListener('conversation-restored', restore)
     // Listen for screenshot events (latest)
@@ -169,6 +176,60 @@ export function AppContent() {
     }
   }, [])
 
+  const screenshotControls = (
+    <AppStatusBar
+      atTop={Boolean(chatScreenshotControls)}
+      onFollowUp={chatScreenshotControls ? () => setAnswerPreview('current') : undefined}
+    >
+      <KnowledgeSources context={visionContext} className="screenshot-knowledge" />
+      {latestScreenshot && (
+        <button
+          type="button"
+          className="flex items-center gap-1.5 rounded px-1.5 py-1 text-xs hover:bg-white/10"
+          aria-label="查看最新截图"
+          onClick={() => setPreview(latestScreenshot)}
+        >
+          {screenshotsCollapsed ? (
+            <Image className="size-3.5" />
+          ) : (
+            <img
+              src={`data:image/png;base64,${latestScreenshot}`}
+              alt=""
+              className="h-6 w-10 rounded-sm object-contain bg-black/20"
+            />
+          )}
+          <span className="screenshot-action-label">最新截图</span>
+        </button>
+      )}
+      {olderAnswers.length > 0 && (
+        <button
+          type="button"
+          className="flex items-center gap-1.5 rounded px-1.5 py-1 text-xs hover:bg-white/10"
+          aria-label="之前的回答"
+          onClick={() => {
+            if (chatScreenshotControls) setAnswerPreview('older')
+            else historyRef.current?.scrollIntoView({ block: 'start' })
+          }}
+        >
+          <History className="size-3.5" />
+          <span className="screenshot-action-label">之前的回答</span>
+        </button>
+      )}
+      {currentAnswer.trim() && (
+        <button
+          type="button"
+          className="inline-flex h-7 items-center gap-1.5 rounded px-1.5 text-xs hover:bg-white/10"
+          onClick={() => void copySolution()}
+          aria-label={copied ? '已复制回答' : '复制回答'}
+          data-tooltip={copied ? '已复制回答' : '复制最新回答'}
+        >
+          {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+          <span className="screenshot-action-label">{copied ? '已复制' : '复制'}</span>
+        </button>
+      )}
+    </AppStatusBar>
+  )
+
   return (
     <>
       <div id="app-content" ref={contentRef} className="px-6 py-4">
@@ -240,50 +301,32 @@ export function AppContent() {
           </div>
         )}
       </div>
-      <AppStatusBar>
-        <KnowledgeSources context={visionContext} />
-        {latestScreenshot && (
-          <button
-            type="button"
-            className="flex items-center gap-1.5 rounded px-1.5 py-1 text-xs hover:bg-white/10"
-            aria-label="查看最新截图"
-            onClick={() => setPreview(latestScreenshot)}
-          >
-            {screenshotsCollapsed ? (
-              <Image className="size-3.5" />
-            ) : (
-              <img
-                src={`data:image/png;base64,${latestScreenshot}`}
-                alt=""
-                className="h-6 w-10 rounded-sm object-contain bg-black/20"
-              />
-            )}
-            最新截图
-          </button>
-        )}
-        {olderAnswers.length > 0 && (
-          <button
-            type="button"
-            className="flex items-center gap-1.5 rounded px-1.5 py-1 text-xs hover:bg-white/10"
-            onClick={() => historyRef.current?.scrollIntoView({ block: 'start' })}
-          >
-            <History className="size-3.5" />
-            之前的回答
-          </button>
-        )}
-        {currentAnswer.trim() && (
-          <button
-            type="button"
-            className="inline-flex h-7 items-center gap-1.5 rounded px-1.5 text-xs hover:bg-white/10"
-            onClick={() => void copySolution()}
-            aria-label={copied ? '已复制回答' : '复制回答'}
-            data-tooltip={copied ? '已复制回答' : '复制最新回答'}
-          >
-            {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
-            {copied ? '已复制' : '复制'}
-          </button>
-        )}
-      </AppStatusBar>
+      {chatScreenshotControls
+        ? createPortal(screenshotControls, chatScreenshotControls)
+        : screenshotControls}
+      <Dialog
+        open={answerPreview !== null}
+        onOpenChange={(open) => {
+          if (!open) setAnswerPreview(null)
+        }}
+      >
+        <DialogContent className="max-h-[90vh] overflow-auto sm:max-w-4xl">
+          <DialogTitle>{answerPreview === 'older' ? '之前的截图回答' : '截图追问回答'}</DialogTitle>
+          {answerPreview === 'older' ? (
+            olderAnswers.map((answer, index) => (
+              <div key={olderAnswers.length - index} className="border-t pt-3">
+                <MarkdownRenderer>{answer}</MarkdownRenderer>
+              </div>
+            ))
+          ) : (
+            <div>
+              {errorMessage && <p role="alert">{errorMessage}</p>}
+              {isLoading && !currentAnswer && <p role="status">正在生成…</p>}
+              <MarkdownRenderer>{currentAnswer}</MarkdownRenderer>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
       <Dialog
         open={preview !== null}
         onOpenChange={(open) => {

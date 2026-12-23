@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, type CSSProperties } from 'react'
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { createStreamBatch } from '@/lib/stream-batch'
 import { useReaderShortcuts } from './useReaderShortcuts'
@@ -28,6 +28,7 @@ export default function CoderPage() {
   useReaderShortcuts(true)
   const { apiKey, chatApiKey, chatModel, readerFontSize, readerLineHeight } = useSettingsStore()
   const { assistantMode, syncAppState, setAssistantMode } = useAppStore()
+  const [chatScreenshotControls, setChatScreenshotControls] = useState<HTMLDivElement | null>(null)
   const { isPaused, setIsTranscribing, setIsPaused, updateTranscript, clearText } =
     useTranscriptionStore(
       useShallow((s) => ({
@@ -291,7 +292,7 @@ export default function CoderPage() {
       }
     >
       <div className="reader-controls">
-        <AppHeader />
+        <AppHeader chatScreenshotControlsRef={setChatScreenshotControls} />
       </div>
       <div className={assistantMode === 'screenshot' ? 'screenshot-workspace' : 'hidden'}>
         <TranscriptionBar
@@ -299,7 +300,9 @@ export default function CoderPage() {
           onPause={handlePauseTranscription}
           onResume={() => void handleToggleTranscription()}
         />
-        <AppContent />
+        <AppContent
+          chatScreenshotControls={assistantMode === 'chat' ? chatScreenshotControls : null}
+        />
       </div>
       <div className={assistantMode === 'chat' ? 'contents' : 'hidden'}>
         <ChatWorkspace

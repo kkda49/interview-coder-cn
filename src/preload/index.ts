@@ -7,6 +7,9 @@ import type {
   ChatDocument,
   ChatEvent,
   ChatRequestResult,
+  CodexLoginStatus,
+  CodexModelsResult,
+  CodexQuotaResult,
   KnowledgeContextUsed,
   KnowledgeDiagnosticInput,
   KnowledgeDiagnostic,
@@ -20,6 +23,7 @@ import type {
   KnowledgeResult,
   KnowledgeSnapshot,
   TranscriptionConfig,
+  TranscriptionConnectionResult,
   TranscriptionTextEvent,
   TranscriptionStatusEvent
 } from './contracts'
@@ -96,6 +100,19 @@ const api = {
   },
   listModels: (input: ModelListInput) =>
     ipcRenderer.invoke('listModels', input) as Promise<ModelListResult>,
+  getCodexLoginStatus: () => ipcRenderer.invoke('codex-chat-status') as Promise<CodexLoginStatus>,
+  getCodexModels: () => ipcRenderer.invoke('codex-chat-models') as Promise<CodexModelsResult>,
+  getCodexQuota: () => ipcRenderer.invoke('codex-chat-quota') as Promise<CodexQuotaResult>,
+  startCodexLogin: () => ipcRenderer.invoke('codex-chat-login') as Promise<CodexLoginStatus>,
+  cancelCodexLogin: () => ipcRenderer.invoke('codex-chat-cancel') as Promise<CodexLoginStatus>,
+  logoutCodex: () => ipcRenderer.invoke('codex-chat-logout') as Promise<CodexLoginStatus>,
+  listDashScopeAsrModels: (wsUrl: string, apiKey: string) =>
+    ipcRenderer.invoke('list-dashscope-asr-models', wsUrl, apiKey) as Promise<ModelListResult>,
+  testTranscriptionConnection: (config: TranscriptionConfig) =>
+    ipcRenderer.invoke(
+      'test-transcription-connection',
+      config
+    ) as Promise<TranscriptionConnectionResult>,
   diagnoseModel: (input: ModelDiagnosticInput) =>
     ipcRenderer.invoke('diagnoseModel', input) as Promise<ModelDiagnosticResult>,
   setShortcutRecording: (recording: boolean) =>

@@ -25,6 +25,7 @@ export function KnowledgeSources({
             type="button"
             variant="ghost"
             size="sm"
+            aria-label={`知识库来源：${context.profileName}`}
             className="h-7 max-w-full gap-1.5 px-2 text-xs text-gray-100/75 hover:bg-white/10 hover:text-white"
           >
             <BookOpenText className="size-3.5 shrink-0" />

@@ -1,6 +1,5 @@
 import { ipcMain, screen, type BrowserWindow, type Rectangle, type Size } from 'electron'
-import { getSolutionStream } from './ai'
-import { settings } from './settings'
+import { getScreenshotConfigurationError, getSolutionStream } from './ai'
 import { takeScreenshot } from './take-screenshot'
 import { saveScreenshotToDisk } from './save-screenshot'
 import { state } from './state'
@@ -87,7 +86,7 @@ export function attachChoiceMode(win: BrowserWindow): () => Size {
       request ||
       !win.isVisible() ||
       win.getOpacity() === 0 ||
-      !settings.apiKey.trim()
+      getScreenshotConfigurationError()
     )
       return null
 

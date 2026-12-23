@@ -29,7 +29,7 @@ export function ApiProfileSwitcher({
   const name = draft.trim()
   const duplicate = list.some((p) => p.name === name) && !(editor === 'rename' && name === current)
   const deleting = editor === 'delete'
-  const label = target === 'screenshot' ? '截图模型' : '文字对话模型'
+  const label = { screenshot: '截图模型', chat: '文字对话模型', transcription: '语音转录' }[target]
 
   return (
     <div
