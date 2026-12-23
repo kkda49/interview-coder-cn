@@ -62,12 +62,12 @@ export const useChatStore = create<ChatStore>()((set) => ({
       case 'assistant-start':
         set((state) => ({
           messages: [
-            ...state.messages,
+            ...state.messages.filter((message) => message.id !== event.messageId),
             {
               id: event.messageId,
               requestId: event.requestId,
               role: 'assistant',
-              content: '',
+              content: event.initialText ?? '',
               status: 'streaming'
             }
           ],
@@ -79,7 +79,9 @@ export const useChatStore = create<ChatStore>()((set) => ({
       case 'assistant-delta':
         set((state) => ({
           messages: state.messages.map((message) =>
-            message.id === event.messageId && message.status === 'streaming'
+            message.id === event.messageId &&
+            message.requestId === event.requestId &&
+            message.status === 'streaming'
               ? { ...message, content: message.content + event.delta }
               : message
           )
@@ -88,7 +90,9 @@ export const useChatStore = create<ChatStore>()((set) => ({
       case 'assistant-complete':
         set((state) => ({
           messages: state.messages.map((message) =>
-            message.id === event.messageId ? { ...message, status: 'complete' } : message
+            message.id === event.messageId && message.requestId === event.requestId
+              ? { ...message, status: 'complete' }
+              : message
           ),
           isLoading: state.activeRequestId === event.requestId ? false : state.isLoading,
           activeRequestId:
@@ -98,7 +102,9 @@ export const useChatStore = create<ChatStore>()((set) => ({
       case 'assistant-stopped':
         set((state) => ({
           messages: state.messages.map((message) =>
-            message.id === event.messageId ? { ...message, status: 'stopped' } : message
+            message.id === event.messageId && message.requestId === event.requestId
+              ? { ...message, status: 'stopped' }
+              : message
           ),
           isLoading: state.activeRequestId === event.requestId ? false : state.isLoading,
           activeRequestId:
@@ -108,7 +114,7 @@ export const useChatStore = create<ChatStore>()((set) => ({
       case 'assistant-error':
         set((state) => ({
           messages: state.messages.map((message) =>
-            message.id === event.messageId
+            message.id === event.messageId && message.requestId === event.requestId
               ? { ...message, status: 'error', error: event.error }
               : message
           ),

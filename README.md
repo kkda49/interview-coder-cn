@@ -1,6 +1,6 @@
 # 桌面多模态 AI 助手
 
-[下载 Windows x64 安装包](https://github.com/kkda49/interview-coder-cn/releases/download/v1.8.0/interview-coder-cn-setup-1.8.0.exe) · [查看版本说明](https://github.com/kkda49/interview-coder-cn/releases/tag/v1.8.0)
+[下载 Windows x64 安装包](https://github.com/kkda49/interview-coder-cn/releases/download/v1.8.2/interview-coder-cn-setup-1.8.2.exe) · [查看版本说明](https://github.com/kkda49/interview-coder-cn/releases/tag/v1.8.2)
 
 本仓库由 kkda49 基于 [YangHeng66 的 v1.8.0](https://github.com/YangHeng66/interview-coder-cn/tree/v1.8.0) 修改。修改版独立发布，遵循 [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/)，仅限非商业使用。
 

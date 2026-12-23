@@ -223,16 +223,18 @@ export function recordChatEvent(event: ChatEvent) {
       documents: event.documents
     })
   } else if (event.type === 'assistant-start') {
+    const index = conversation.chatMessages.findIndex((item) => item.id === event.messageId)
+    if (index !== -1) conversation.chatMessages.splice(index, 1)
     conversation.chatMessages.push({
       id: event.messageId,
       requestId: event.requestId,
       role: 'assistant',
-      content: '',
+      content: event.initialText ?? '',
       status: 'streaming'
     })
   } else {
     const message = conversation.chatMessages.find((item) => item.id === event.messageId)
-    if (!message) return
+    if (!message || message.requestId !== event.requestId) return
     if (event.type === 'assistant-delta') {
       if (message.status === 'streaming') message.content += event.delta
     } else {

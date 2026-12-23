@@ -6,6 +6,31 @@ import {
 } from './transcription-auto-reply'
 
 describe('TranscriptionAutoReplyQueue', () => {
+  it('ignores punctuation-only finals without interrupting or delaying real speech', () => {
+    vi.useFakeTimers()
+    try {
+      const ready = vi.fn()
+      const queue = new TranscriptionAutoReplyQueue(ready)
+      for (const text of ['。', ' …？！', '.', '，', '。\u200b']) queue.add(text, 0)
+      vi.advanceTimersByTime(0)
+      expect(ready).not.toHaveBeenCalled()
+      expect(queue.hasPendingWork).toBe(false)
+      queue.add('C++ 怎么用？', 800)
+      vi.advanceTimersByTime(700)
+      queue.add('。', 800)
+      vi.advanceTimersByTime(100)
+      expect(ready).toHaveBeenCalledTimes(1)
+      expect(queue.removeFirst()).toBe('C++ 怎么用？')
+      for (const text of ['是', 'TCP？', '3']) {
+        queue.add(text, 0)
+        vi.advanceTimersByTime(0)
+        expect(queue.removeFirst()).toBe(text)
+      }
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('merges speech received within the debounce window', () => {
     vi.useFakeTimers()
     const onReady = vi.fn()

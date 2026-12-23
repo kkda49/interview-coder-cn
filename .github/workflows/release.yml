@@ -5,6 +5,7 @@ on:
     tags:
       - 'v*' # Trigger only on version tags like v1.0.0
       - '!v1.8.0' # The fork publishes its verified Windows build manually for this tag.
+      - '!v1.8.2' # This release also uses a locally verified Windows installer.
 
 permissions:
   contents: write # required for creating releases & uploading assets

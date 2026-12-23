@@ -7,6 +7,11 @@ export const AUTO_REPLY_MAX_CHARACTERS = appConfig.transcription.autoReplyMaxCha
 
 type Timer = ReturnType<typeof setTimeout>
 
+// A recognizer can append punctuation after the spoken text was already consumed.
+export function hasSpeechContent(text: string): boolean {
+  return /[\p{L}\p{N}]/u.test(text)
+}
+
 /**
  * Collects finalized speech into short conversational batches. The queue does
  * not know about Electron or AI streams; the owner decides when a batch can be
@@ -21,7 +26,7 @@ export class TranscriptionAutoReplyQueue {
 
   canAccept(text: string): boolean {
     const normalized = text.trim()
-    if (!normalized) return true
+    if (!hasSpeechContent(normalized)) return true
 
     const currentCharacters = this.batches.reduce((total, batch) => total + batch.length, 0)
     const separatorCharacters = this.pendingText ? 1 : 0
@@ -35,7 +40,7 @@ export class TranscriptionAutoReplyQueue {
 
   add(text: string, delayMs = AUTO_REPLY_MERGE_DELAY_MS): boolean {
     const normalized = text.trim()
-    if (!normalized) return true
+    if (!hasSpeechContent(normalized)) return true
     if (!this.canAccept(normalized)) return false
 
     this.pendingText = this.pendingText ? `${this.pendingText}\n${normalized}` : normalized

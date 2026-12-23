@@ -53,7 +53,7 @@ import {
   subscribeTranscription
 } from './transcription'
 import type { TranscriptionEvent } from './transcription'
-import { TranscriptionAutoReplyQueue } from './transcription-auto-reply'
+import { hasSpeechContent, TranscriptionAutoReplyQueue } from './transcription-auto-reply'
 import {
   CHAT_DOCUMENT_MAX_FILES,
   CHAT_DOCUMENT_MAX_FILE_BYTES,
@@ -141,6 +141,7 @@ interface StreamContext {
   requestId?: string
   assistantMessageId?: string
   stopNotified?: boolean
+  chatTurn?: { userText: string; answer: string }
 }
 
 let currentStreamContext: StreamContext | null = null
@@ -591,6 +592,10 @@ function handleTranscriptionEvent(event: TranscriptionEvent): void {
 
   const pendingText = getTranscriptionText().trim()
   if (!pendingText) return
+  if (!hasSpeechContent(pendingText)) {
+    consumeTranscriptionText()
+    return
+  }
   if (!autoReplyQueue.canAccept(pendingText)) {
     notifyAutoReplyIssue('语音自动回答队列已满，请先停止或清空当前对话')
     return
@@ -626,27 +631,49 @@ function drainAutoReplyQueue(interruptCurrentChat = false): void {
     return
   }
 
-  if (currentStreamContext?.kind === 'chat') interruptChatStream(false)
   autoReplyQueue.removeFirst()
   publishAutoReplyQueueState()
-  acceptChatRequest(text, 'transcription')
+  continueWithTranscription(text)
+}
+
+function continueWithTranscription(text: string): ChatRequestResult {
+  const previous = currentStreamContext?.kind === 'chat' ? currentStreamContext : null
+  interruptChatStream(false)
+  return acceptChatRequest(text, 'transcription', [], previous)
 }
 
 async function runChatRequest(
-  streamContext: StreamContext,
+  streamContext: StreamContext & { chatTurn: NonNullable<StreamContext['chatTurn']> },
   requestId: string,
   assistantMessageId: string,
   userMessage: ModelMessage,
-  knowledgeQuery: string
+  knowledgeQuery: string,
+  newUserText: string,
+  previous?: NonNullable<StreamContext['chatTurn']>
 ) {
-  const requestMessages = [...chatConversationMessages, userMessage]
+  const { chatTurn } = streamContext
+  const requestMessages: ModelMessage[] = [...chatConversationMessages]
+  if (previous?.answer.trim()) {
+    requestMessages.push(
+      { role: 'user', content: previous.userText },
+      { role: 'assistant', content: previous.answer },
+      {
+        role: 'user',
+        content:
+          '上一条回答被新的语音打断。请结合前面的提问和已经显示的回答，直接补充还没说完的内容并回应这次语音。避免重复已显示的文字。\n\n' +
+          newUserText
+      }
+    )
+  } else {
+    requestMessages.push(userMessage)
+  }
   let assistantResponse = ''
   let streamError: unknown = null
 
   try {
     const knowledge = await retrieveKnowledgeContext(
       'chat',
-      knowledgeQuery,
+      previous ? previous.userText + '\n\n' + knowledgeQuery : knowledgeQuery,
       requestId,
       createRecentKnowledgeContext(chatConversationMessages),
       streamContext.controller.signal
@@ -660,12 +687,14 @@ async function runChatRequest(
       )
       for await (const chunk of chatStream) {
         if (streamContext.controller.signal.aborted) break
+        const separator = !assistantResponse && previous?.answer.trim() ? '\n\n' : ''
         assistantResponse += chunk
+        chatTurn.answer += separator + chunk
         sendChatEvent({
           type: 'assistant-delta',
           requestId,
           messageId: assistantMessageId,
-          delta: chunk
+          delta: separator + chunk
         })
       }
     }
@@ -706,7 +735,7 @@ async function runChatRequest(
   } else {
     chatConversationMessages.push(userMessage, {
       role: 'assistant',
-      content: assistantResponse
+      content: chatTurn.answer
     })
     sendChatEvent({
       type: 'assistant-complete',
@@ -721,22 +750,27 @@ async function runChatRequest(
 function acceptChatRequest(
   text: string,
   source: ChatMessageSource,
-  documents: ChatDocument[] = []
+  documents: ChatDocument[] = [],
+  interrupted: StreamContext | null = null
 ): ChatRequestResult {
   const requestId = randomUUID()
   const userMessageId = randomUUID()
-  const assistantMessageId = randomUUID()
+  const assistantMessageId = interrupted?.assistantMessageId ?? randomUUID()
+  const previous = interrupted?.chatTurn
+  const newUserText = createChatModelText(text, documents)
+  const userText = previous ? previous.userText + '\n\n' + newUserText : newUserText
   const userMessage: ModelMessage = {
     role: 'user',
-    content: createChatModelText(text, documents)
+    content: userText
   }
-  const streamContext: StreamContext = {
+  const streamContext = {
     controller: new AbortController(),
     reason: null,
     kind: 'chat',
     requestId,
-    assistantMessageId
-  }
+    assistantMessageId,
+    chatTurn: { userText, answer: previous?.answer ?? '' }
+  } satisfies StreamContext
 
   currentStreamContext = streamContext
   setAssistantMode('chat')
@@ -748,11 +782,24 @@ function acceptChatRequest(
     source,
     documents: documents.length ? documents : undefined
   })
-  sendChatEvent({ type: 'assistant-start', requestId, messageId: assistantMessageId })
+  sendChatEvent({
+    type: 'assistant-start',
+    requestId,
+    messageId: assistantMessageId,
+    initialText: previous?.answer
+  })
   const knowledgeQuery = [text, ...documents.map((document) => document.name)]
     .filter(Boolean)
     .join('\n')
-  void runChatRequest(streamContext, requestId, assistantMessageId, userMessage, knowledgeQuery)
+  void runChatRequest(
+    streamContext,
+    requestId,
+    assistantMessageId,
+    userMessage,
+    knowledgeQuery,
+    newUserText,
+    previous
+  )
   return { accepted: true, requestId }
 }
 
@@ -777,6 +824,7 @@ function submitChatMessage(
 function submitTranscriptionToChat(): ChatRequestResult {
   setAssistantMode('chat')
   const pendingText = getTranscriptionText().trim()
+  if (!hasSpeechContent(pendingText)) return rejectChatRequest('没有可发送的语音转录内容')
   const validationError = validateChatRequest(
     pendingText,
     [],
@@ -786,8 +834,7 @@ function submitTranscriptionToChat(): ChatRequestResult {
 
   const consumedText = consumeTranscriptionText().trim()
   if (!consumedText) return rejectChatRequest('没有可发送的语音转录内容')
-  interruptChatStream(false)
-  return acceptChatRequest(consumedText, 'transcription')
+  return continueWithTranscription(consumedText)
 }
 
 function clearChatConversation(): void {

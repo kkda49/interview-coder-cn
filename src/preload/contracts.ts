@@ -507,6 +507,7 @@ export type ChatEvent =
       type: 'assistant-start'
       requestId: string
       messageId: string
+      initialText?: string
     }
   | {
       type: 'assistant-delta'
